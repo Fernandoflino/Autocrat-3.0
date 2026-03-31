@@ -451,6 +451,11 @@ select option { background:var(--surf); }
         <label>Anexo Fixo 3 <span class="hin">(opcional)</span></label>
         <input type="text" id="anexoFixo3" placeholder="https://drive.google.com/file/d/... ou ID">
       </div>
+      <div class="f">
+        <label>Anexo por Linha <span class="hin">(opcional, aceita variável)</span></label>
+        <input type="text" id="anexoPorLinha" placeholder="<<link>> ou ID/link direto">
+        <div class="hint">Ex.: <code>&lt;&lt;link&gt;&gt;</code>. Cada linha pode anexar um arquivo diferente do Drive.</div>
+      </div>
     </div>
   </div>
 
@@ -565,6 +570,7 @@ function carregarConfigs() {
       sf('anexoFixo1',    c.anexoFixo1);
       sf('anexoFixo2',    c.anexoFixo2);
       sf('anexoFixo3',    c.anexoFixo3);
+      sf('anexoPorLinha', c.anexoPorLinha);
       sf('limite',        c.limite||'100');
       setCorpo(c.corpoEmail||'');
 
@@ -630,6 +636,7 @@ function coletarForm() {
     anexoFixo1:    gf('anexoFixo1'),
     anexoFixo2:    gf('anexoFixo2'),
     anexoFixo3:    gf('anexoFixo3'),
+    anexoPorLinha: gf('anexoPorLinha'),
     limite:        gf('limite')||'100'
   };
 }

@@ -78,6 +78,7 @@ As variáveis funcionam **em qualquer lugar** do documento: corpo, cabeçalho, r
 | Assunto | Assunto do e-mail | ✅ |
 | Corpo do E-mail | HTML do e-mail | ✅ |
 | Anexo Fixo | Link de um arquivo no Drive | ❌ |
+| Anexo por Linha | Variável/coluna com link do Drive por registro | ✅ |
 | Limite | Máx. de linhas por execução | ❌ |
 
 ---
@@ -107,8 +108,9 @@ Para cada linha da planilha:
 5. 🖨️ Converte o documento para PDF
 6. 💾 Salva o PDF na pasta do Drive
 7. 📎 Adiciona o PDF e o anexo fixo (se configurado)
-8. ✉️ Envia o e-mail com os anexos
-9. ✅ Marca "SIM" na coluna Enviado
+8. 📎 Adiciona o anexo por linha (se configurado com variável/link válido)
+9. ✉️ Envia o e-mail com os anexos
+10. ✅ Marca "SIM" na coluna Enviado
 
 ---
 
