@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Autocrat Custom</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:    #0f1117;
+  --surf:  #1a1d27;
+  --surf2: #22263a;
+  --bord:  #2e334d;
+  --acc:   #4f7cff;
+  --acc2:  #7c5cfc;
+  --ok:    #22d3a5;
+  --warn:  #f5a623;
+  --err:   #ff5c7a;
+  --txt:   #e8eaf6;
+  --txt2:  #8b92b8;
+  --r:     9px;
+}
+
+html, body {
+  background: var(--bg);
+  color: var(--txt);
+  font: 13px/1.5 'Segoe UI', system-ui, sans-serif;
+  min-height: 100vh;
+}
+
+/* Header */
+.hdr {
+  background: linear-gradient(135deg, var(--acc), var(--acc2));
+  padding: 14px 16px 12px;
+  position: sticky; top: 0; z-index: 20;
+}
+.hdr h1 { font-size: 15px; font-weight: 700; color: #fff; }
+.hdr p  { font-size: 11px; color: rgba(255,255,255,.72); margin-top: 2px; }
+
+/* Content */
+.cnt { padding: 12px 14px 80px; }
+
+/* Top buttons */
+.top-btns { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 7px; margin-bottom: 13px; }
+
+/* Buttons */
+button {
+  border: none; border-radius: 7px; cursor: pointer;
+  font: 600 12px/1 'Segoe UI', system-ui, sans-serif;
+  padding: 9px 8px;
+  display: flex; align-items: center; justify-content: center; gap: 5px;
+  transition: filter .15s;
+}
+button:active  { transform: scale(.97); }
+button:disabled { opacity: .4; cursor: not-allowed; }
+.b-save { background: var(--surf2); border: 1px solid var(--acc); color: var(--acc); }
+.b-run  { background: linear-gradient(135deg,#1db88a,var(--ok)); color:#fff; }
+.b-test { background: linear-gradient(135deg,#e6940a,var(--warn)); color:#fff; }
+.b-save:hover:not(:disabled) { filter: brightness(1.15); }
+.b-run:hover:not(:disabled)  { filter: brightness(1.1); }
+.b-test:hover:not(:disabled) { filter: brightness(1.1); }
+
+/* Sections */
+.sec { background:var(--surf); border:1px solid var(--bord); border-radius:var(--r); margin-bottom:10px; overflow:hidden; }
+.sh {
+  display:flex; align-items:center; gap:7px;
+  padding:9px 13px; background:var(--surf2);
+  border-bottom:1px solid var(--bord);
+  cursor:pointer; user-select:none;
+}
+.sh .ico { font-size:14px; }
+.sh .ttl { font-size:11px; font-weight:700; letter-spacing:.5px; text-transform:uppercase; color:var(--txt2); flex:1; }
+.sh .arr { font-size:9px; color:var(--txt2); transition:transform .2s; }
+.sh.open .arr { transform:rotate(180deg); }
+.sb { padding:11px 13px; }
+.sb.col { display:none; }
+
+/* Fields */
+.f { margin-bottom:10px; }
+.f:last-child { margin-bottom:0; }
+label { display:block; font-size:11px; font-weight:600; color:var(--txt2); margin-bottom:4px; }
+.req  { color:var(--err); }
+.hin  { font-weight:400; font-size:10px; opacity:.7; }
+
+input[type=text], input[type=number], select, textarea {
+  width:100%; background:var(--bg); border:1px solid var(--bord);
+  border-radius:6px; color:var(--txt);
+  font:12px/1.4 'Segoe UI',system-ui,sans-serif;
+  padding:7px 9px; outline:none; transition:border-color .15s;
+}
+input:focus, select:focus, textarea:focus { border-color:var(--acc); }
+textarea { resize:vertical; min-height:80px; }
+select option { background:var(--surf); }
+
+.hint { margin-top:4px; font-size:10px; color:var(--txt2); opacity:.75; }
+.hint code { background:rgba(79,124,255,.15); color:var(--acc); border-radius:3px; padding:1px 4px; }
+
+/* ── Rich Text Editor ─────────── */
+.rte-wrap {
+  border:1px solid var(--bord); border-radius:var(--r); overflow:hidden;
+}
+.rte-wrap:focus-within { border-color:var(--acc); }
+
+/* toolbar */
+.tb {
+  display:flex; flex-wrap:wrap; align-items:center; gap:2px;
+  background:var(--surf2); border-bottom:1px solid var(--bord);
+  padding:4px 6px;
+}
+.tb-b {
+  background:transparent; border:1px solid transparent; border-radius:4px;
+  color:var(--txt2); cursor:pointer;
+  font:600 12px/1 'Segoe UI',system-ui,sans-serif;
+  padding:3px 5px; min-width:24px; height:22px;
+  display:flex; align-items:center; justify-content:center;
+  transition:all .1s;
+}
+.tb-b:hover { background:rgba(255,255,255,.08); border-color:var(--bord); color:var(--txt); }
+.tb-b.on    { background:rgba(79,124,255,.18); border-color:var(--acc); color:var(--acc); }
+.tb-b.var-b { color:var(--acc2); border-color:rgba(124,92,252,.35); font-size:13px; }
+.tb-b.var-b:hover { background:rgba(124,92,252,.18); }
+.tb-b.html-b{ color:var(--warn); border-color:rgba(245,166,35,.35); font-size:10px; letter-spacing:-.3px; }
+.tb-b.html-b:hover { background:rgba(245,166,35,.12); }
+.tb-b.html-b.on { background:rgba(245,166,35,.18); border-color:var(--warn); }
+
+.tb-sel {
+  background:var(--bg); border:1px solid var(--bord); border-radius:4px;
+  color:var(--txt); font-size:11px; height:22px; padding:0 3px; width:84px;
+}
+.tb-sel-sm { width:44px; }
+.tb-sel:focus { border-color:var(--acc); outline:none; }
+
+.tb-div { width:1px; height:16px; background:var(--bord); margin:0 2px; flex-shrink:0; }
+
+/* color button */
+.tb-clr {
+  position:relative; display:flex; flex-direction:column; align-items:center;
+  cursor:pointer; padding:2px 4px; border-radius:4px;
+  border:1px solid transparent; gap:1px;
+}
+.tb-clr:hover { border-color:var(--bord); background:rgba(255,255,255,.05); }
+.tb-clr-lbl { font-size:12px; font-weight:700; color:var(--txt); line-height:1; }
+.tb-clr-bar { width:16px; height:3px; border-radius:2px; }
+.tb-clr input[type=color] {
+  position:absolute; inset:0; opacity:0; cursor:pointer;
+  width:100%; height:100%; padding:0; border:none;
+}
+
+/* editor textarea */
+.rte-area {
+  width:100%; display:block;
+  background:#ffffff; color:#1a1a2e;
+  border:none; outline:none;
+  font:13px/1.6 Arial,sans-serif;
+  padding:10px 12px;
+  min-height:140px; max-height:320px;
+  resize:vertical;
+}
+
+/* raw HTML textarea */
+.rte-raw {
+  display:none; width:100%;
+  background:var(--bg); color:var(--txt);
+  border:none; outline:none;
+  font:11px/1.5 'Courier New',monospace;
+  padding:9px 11px;
+  min-height:140px; max-height:320px;
+  resize:vertical;
+}
+
+/* footer */
+.rte-foot {
+  display:flex; align-items:center; justify-content:space-between;
+  background:var(--surf2); border-top:1px solid var(--bord);
+  padding:3px 9px;
+}
+.rte-badge {
+  font-size:10px; font-weight:700; letter-spacing:.5px; text-transform:uppercase;
+  color:var(--ok); background:rgba(34,211,165,.12); border-radius:3px; padding:1px 5px;
+}
+.rte-badge.html { color:var(--warn); background:rgba(245,166,35,.12); }
+.rte-fhint { font-size:10px; color:var(--txt2); opacity:.65; }
+
+/* var picker */
+.vp { background:var(--surf2); border:1px solid var(--bord); border-radius:7px; margin-top:5px; padding:8px; }
+.vp-ttl { font-size:10px; font-weight:700; color:var(--txt2); text-transform:uppercase; letter-spacing:.4px; margin-bottom:6px; }
+.vp-pills { display:flex; flex-wrap:wrap; gap:5px; }
+.pill {
+  background:rgba(124,92,252,.12); border:1px solid rgba(124,92,252,.3);
+  border-radius:4px; color:var(--acc2); cursor:pointer;
+  font-size:11px; padding:3px 7px; transition:background .1s;
+}
+.pill:hover { background:rgba(124,92,252,.28); }
+.pill-empty { font-size:11px; color:var(--txt2); }
+
+/* Log */
+.log {
+  display:none; background:var(--bg); border:1px solid var(--bord);
+  border-radius:var(--r); padding:9px 11px; margin-top:9px;
+  max-height:180px; overflow-y:auto; font-size:11px; line-height:1.7;
+}
+.ll.ok  { color:var(--ok); }
+.ll.err { color:var(--err); }
+.ll.inf { color:var(--txt2); }
+
+/* Status bar */
+.sbar {
+  position:fixed; bottom:0; left:0; right:0;
+  padding:9px 14px; background:var(--surf2); border-top:1px solid var(--bord);
+  display:flex; align-items:center; gap:7px; font-size:11px; z-index:30;
+}
+.sdot { width:7px; height:7px; border-radius:50%; background:var(--txt2); flex-shrink:0; }
+.sdot.ok  { background:var(--ok); }
+.sdot.err { background:var(--err); }
+.sdot.ld  { background:var(--warn); animation:pulse 1s infinite; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+.stxt { flex:1; color:var(--txt2); }
+
+/* Spinner */
+.spin {
+  width:13px; height:13px; border:2px solid rgba(255,255,255,.2);
+  border-top-color:#fff; border-radius:50%;
+  animation:sp .7s linear infinite; display:none;
+}
+@keyframes sp { to { transform:rotate(360deg); } }
+
+/* Toast */
+#toast {
+  position:fixed; top:62px; right:12px;
+  background:var(--surf2); border:1px solid var(--bord);
+  border-radius:7px; padding:9px 13px; font-size:12px;
+  max-width:260px; opacity:0; transform:translateX(16px);
+  transition:all .22s; pointer-events:none; z-index:99;
+}
+#toast.show { opacity:1; transform:translateX(0); }
+#toast.ok   { border-color:var(--ok);  color:var(--ok); }
+#toast.err  { border-color:var(--err); color:var(--err); }
+
+.div { height:1px; background:var(--bord); margin:8px 0; }
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="hdr">
+  <h1>&#9881;&#65039; Autocrat Custom</h1>
+  <p>Geração e envio automático de documentos</p>
+</div>
+
+<div class="cnt">
+
+  <!-- Ações rápidas -->
+  <div class="top-btns">
+    <button class="b-save" onclick="salvar()">&#128190; Salvar</button>
+    <button class="b-run" id="btnRun" onclick="executar()">
+      <span class="spin" id="spRun"></span><span id="lbRun">&#9654; Executar</span>
+    </button>
+    <button class="b-test" id="btnTest" onclick="testar()">
+      <span class="spin" id="spTest"></span><span id="lbTest">&#129514; Testar</span>
+    </button>
+  </div>
+
+  <!-- 1. Template & Dados -->
+  <div class="sec">
+    <div class="sh open" onclick="tog(this)">
+      <span class="ico">&#128196;</span><span class="ttl">Template &amp; Dados</span><span class="arr">&#9660;</span>
+    </div>
+    <div class="sb">
+      <div class="f">
+        <label>ID ou Link do Template (Google Docs) <span class="req">*</span></label>
+        <input type="text" id="templateId" placeholder="https://docs.google.com/document/d/... ou ID">
+      </div>
+      <div class="f">
+        <label>Aba de Dados <span class="req">*</span></label>
+        <select id="nomeAba" onchange="onAbaChange(this.value)">
+          <option value="">— Selecione a aba —</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. Arquivo & Destino -->
+  <div class="sec">
+    <div class="sh open" onclick="tog(this)">
+      <span class="ico">&#128193;</span><span class="ttl">Arquivo &amp; Destino</span><span class="arr">&#9660;</span>
+    </div>
+    <div class="sb">
+      <div class="f">
+        <label>Nome do Arquivo <span class="req">*</span> <span class="hin">(aceita variáveis)</span></label>
+        <input type="text" id="nomeArquivo" placeholder="Oficio_&lt;&lt;NOME&gt;&gt;_&lt;&lt;ESTADO&gt;&gt;">
+      </div>
+      <div class="f">
+        <label>Pasta de Destino (Drive) <span class="req">*</span></label>
+        <input type="text" id="pastaId" placeholder="https://drive.google.com/drive/folders/... ou ID">
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. E-mail -->
+  <div class="sec">
+    <div class="sh open" onclick="tog(this)">
+      <span class="ico">&#9993;&#65039;</span><span class="ttl">Configuração de E-mail</span><span class="arr">&#9660;</span>
+    </div>
+    <div class="sb">
+
+      <div class="f">
+        <label>Nome do Remetente <span class="hin">(opcional)</span></label>
+        <input type="text" id="nomeRemetente" placeholder="Ex: Equipe de Documentos">
+        <div class="hint">Se vazio, usa o nome da conta Google que executa o script.</div>
+      </div>
+
+      <div class="f">
+        <label>Destinatários (Para) <span class="req">*</span></label>
+        <input type="text" id="destinatarios" placeholder="&lt;&lt;Email&gt;&gt; ou nome@email.com">
+        <div class="hint">Use <code>&lt;&lt;NomeColuna&gt;&gt;</code> ou e-mails separados por vírgula.</div>
+      </div>
+
+      <div class="f">
+        <label>Cópia — CC <span class="hin">(opcional, aceita variáveis)</span></label>
+        <input type="text" id="cc" placeholder="gestor@empresa.com, &lt;&lt;EmailCC&gt;&gt;">
+      </div>
+
+      <div class="f">
+        <label>Cópia Oculta — CCO/BCC <span class="hin">(opcional, aceita variáveis)</span></label>
+        <input type="text" id="bcc" placeholder="auditoria@empresa.com, &lt;&lt;EmailBCC&gt;&gt;">
+      </div>
+
+      <div class="f">
+        <label>Assunto <span class="req">*</span> <span class="hin">(aceita variáveis)</span></label>
+        <input type="text" id="assunto" placeholder="Documento para &lt;&lt;NOME&gt;&gt; - &lt;&lt;ESTADO&gt;&gt;">
+      </div>
+
+      <!-- ── Editor Rico ── -->
+      <div class="f">
+        <label>Corpo do E-mail <span class="hin">(editor visual — aceita variáveis)</span></label>
+
+        <div class="rte-wrap">
+
+          <!-- Toolbar -->
+          <div class="tb">
+
+            <select class="tb-sel" id="tbFont" title="Fonte" onchange="applyFont(this.value)">
+              <option value="Arial" selected>Arial</option>
+              <option value="Georgia">Georgia</option>
+              <option value="Verdana">Verdana</option>
+              <option value="Tahoma">Tahoma</option>
+              <option value="Trebuchet MS">Trebuchet</option>
+              <option value="Times New Roman">Times New Roman</option>
+              <option value="Courier New">Courier New</option>
+            </select>
+
+            <select class="tb-sel tb-sel-sm" id="tbSize" title="Tamanho" onchange="applySize(this.value)">
+              <option value="8">8</option>
+              <option value="10">10</option>
+              <option value="12" selected>12</option>
+              <option value="14">14</option>
+              <option value="16">16</option>
+              <option value="18">18</option>
+              <option value="24">24</option>
+              <option value="32">32</option>
+            </select>
+
+            <div class="tb-div"></div>
+
+            <button type="button" class="tb-b" title="Negrito (Ctrl+B)"    onclick="wrapTag('b')"><b>B</b></button>
+            <button type="button" class="tb-b" title="Itálico (Ctrl+I)"    onclick="wrapTag('i')"><i>I</i></button>
+            <button type="button" class="tb-b" title="Sublinhado (Ctrl+U)" onclick="wrapTag('u')"><u>U</u></button>
+            <button type="button" class="tb-b" title="Tachado"             onclick="wrapTag('s')"><s>S</s></button>
+
+            <div class="tb-div"></div>
+
+            <div class="tb-clr" title="Cor do texto" onclick="document.getElementById('inpTC').click()">
+              <span class="tb-clr-lbl">A</span>
+              <div class="tb-clr-bar" id="barTC" style="background:#333333"></div>
+              <input type="color" id="inpTC" value="#333333" onchange="applyColor('color',this.value,'barTC')">
+            </div>
+
+            <div class="tb-clr" title="Destaque (fundo)" onclick="document.getElementById('inpBC').click()">
+              <span class="tb-clr-lbl" style="font-size:10px">&#9632;</span>
+              <div class="tb-clr-bar" id="barBC" style="background:#ffff00"></div>
+              <input type="color" id="inpBC" value="#ffff00" onchange="applyColor('background-color',this.value,'barBC')">
+            </div>
+
+            <div class="tb-div"></div>
+
+            <button type="button" class="tb-b" title="Alinhar esquerda"  onclick="wrapDiv('left')">&#8592;&#9776;</button>
+            <button type="button" class="tb-b" title="Centralizar"       onclick="wrapDiv('center')">&#9632;</button>
+            <button type="button" class="tb-b" title="Alinhar direita"   onclick="wrapDiv('right')">&#9776;&#8594;</button>
+
+            <div class="tb-div"></div>
+
+            <button type="button" class="tb-b" title="Lista marcadores" onclick="wrapList('ul')">&#8226;&#9776;</button>
+            <button type="button" class="tb-b" title="Lista numerada"   onclick="wrapList('ol')">1&#9776;</button>
+
+            <div class="tb-div"></div>
+
+            <button type="button" class="tb-b" title="Inserir link"        onclick="insLink()">&#128279;</button>
+            <button type="button" class="tb-b" title="Remover tags HTML"   onclick="stripTags()">&#10006;f</button>
+
+            <div class="tb-div"></div>
+
+            <button type="button" class="tb-b var-b" title="Inserir variável" onclick="togVP()">&laquo;&raquo;</button>
+            <button type="button" class="tb-b html-b" id="btnHTML" title="Editar HTML bruto" onclick="togHTML()">HTML</button>
+
+          </div><!-- /tb -->
+
+          <!-- Editor visual (textarea com fundo branco — funciona no sandbox) -->
+          <textarea class="rte-area" id="rteArea"
+            placeholder="Olá &lt;&lt;NOME&gt;&gt;, segue em anexo..."
+            onkeydown="rteKey(event)"></textarea>
+
+          <!-- Textarea HTML bruto (oculto por padrão) -->
+          <textarea class="rte-raw" id="corpoEmail"
+            placeholder="Cole ou edite o HTML diretamente aqui..."></textarea>
+
+          <div class="rte-foot">
+            <span class="rte-badge" id="rteBadge">Visual</span>
+            <span class="rte-fhint">Selecione texto e clique nos botões para formatar</span>
+          </div>
+        </div><!-- /rte-wrap -->
+
+        <!-- Picker de variáveis -->
+        <div class="vp" id="varPicker" style="display:none">
+          <div class="vp-ttl">Clique para inserir no cursor</div>
+          <div class="vp-pills" id="vpPills">
+            <span class="pill-empty">Selecione uma aba primeiro.</span>
+          </div>
+        </div>
+
+      </div><!-- /f corpo -->
+    </div><!-- /sb email -->
+  </div><!-- /sec email -->
+
+  <!-- 4. Anexos Fixos -->
+  <div class="sec">
+    <div class="sh" onclick="tog(this)">
+      <span class="ico">&#128206;</span><span class="ttl">Anexos Fixos (Opcional)</span><span class="arr">&#9660;</span>
+    </div>
+    <div class="sb col">
+      <div class="hint" style="margin-bottom:9px">Cada arquivo informado será anexado em <b>todos</b> os envios, além do PDF gerado. Deixe em branco os que não usar.</div>
+      <div class="f">
+        <label>Anexo Fixo 1</label>
+        <input type="text" id="anexoFixo1" placeholder="https://drive.google.com/file/d/... ou ID">
+      </div>
+      <div class="f">
+        <label>Anexo Fixo 2 <span class="hin">(opcional)</span></label>
+        <input type="text" id="anexoFixo2" placeholder="https://drive.google.com/file/d/... ou ID">
+      </div>
+      <div class="f">
+        <label>Anexo Fixo 3 <span class="hin">(opcional)</span></label>
+        <input type="text" id="anexoFixo3" placeholder="https://drive.google.com/file/d/... ou ID">
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. Controle -->
+  <div class="sec">
+    <div class="sh" onclick="tog(this)">
+      <span class="ico">&#9889;</span><span class="ttl">Controle de Execução</span><span class="arr">&#9660;</span>
+    </div>
+    <div class="sb col">
+      <div class="f">
+        <label>Limite por Execução <span class="hin">(linhas processadas por vez)</span></label>
+        <input type="number" id="limite" value="100" min="1" max="500">
+        <div class="hint">Recomendado: 50–100 para evitar cotas do Google.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6. Ajuda -->
+  <div class="sec">
+    <div class="sh" onclick="tog(this)">
+      <span class="ico">&#8505;&#65039;</span><span class="ttl">Como usar variáveis</span><span class="arr">&#9660;</span>
+    </div>
+    <div class="sb col" style="font-size:11px;color:var(--txt2);line-height:1.8">
+      <p>Use <code style="background:rgba(79,124,255,.15);color:var(--acc);padding:1px 4px;border-radius:3px">&lt;&lt;NOME_COLUNA&gt;&gt;</code> em qualquer campo.</p>
+      <div class="div"></div>
+      <p>&#8226; Nome arquivo: <code style="background:rgba(79,124,255,.15);color:var(--acc);padding:1px 4px;border-radius:3px">Oficio_&lt;&lt;NOME&gt;&gt;_&lt;&lt;ESTADO&gt;&gt;</code></p>
+      <p>&#8226; Destinatário: <code style="background:rgba(79,124,255,.15);color:var(--acc);padding:1px 4px;border-radius:3px">&lt;&lt;Email&gt;&gt;</code></p>
+      <div class="div"></div>
+      <p>&#8226; Coluna <b style="color:var(--txt)">Enviado</b> criada automaticamente.</p>
+      <p>&#8226; Linhas com <b style="color:var(--ok)">SIM</b> são ignoradas.</p>
+      <p>&#8226; Aba <b style="color:var(--txt)">MAPEAMENTO</b> permite renomear variáveis.</p>
+    </div>
+  </div>
+
+  <!-- Log -->
+  <div class="log" id="logBox"></div>
+
+</div><!-- /cnt -->
+
+<!-- Status bar -->
+<div class="sbar">
+  <div class="sdot" id="sdot"></div>
+  <span class="stxt" id="stxt">Pronto. Configure os campos e clique em Salvar.</span>
+</div>
+
+<!-- Toast -->
+<div id="toast"></div>
+
+<script>
+// ── Estado ───────────────────────────────────────
+var htmlMode   = false;
+var colsAtivas = [];
+
+// ── Init ─────────────────────────────────────────
+window.onload = function() {
+  carregarAbas();
+  carregarConfigs();
+};
+
+// ── Seções ───────────────────────────────────────
+function tog(hdr) {
+  var b = hdr.nextElementSibling;
+  var c = b.classList.contains('col');
+  b.classList.toggle('col', !c);
+  hdr.classList.toggle('open', c);
+}
+
+// ── Abas ─────────────────────────────────────────
+function carregarAbas() {
+  google.script.run
+    .withSuccessHandler(function(abas) {
+      var sel = document.getElementById('nomeAba');
+      var cur = sel.value;
+      sel.innerHTML = '<option value="">— Selecione a aba —</option>';
+      (abas||[]).forEach(function(a) {
+        if (a === 'CONFIG' || a === 'MAPEAMENTO') return;
+        var o = document.createElement('option');
+        o.value = o.textContent = a;
+        if (a === cur) o.selected = true;
+        sel.appendChild(o);
+      });
+    })
+    .withFailureHandler(function(){})
+    .listarAbas();
+}
+
+function onAbaChange(aba) {
+  if (!aba) return;
+  google.script.run
+    .withSuccessHandler(function(cols) {
+      colsAtivas = cols || [];
+      renderPills();
+    })
+    .withFailureHandler(function(){ colsAtivas = []; })
+    .getColunasAba(aba);
+}
+
+// ── Configs ──────────────────────────────────────
+function carregarConfigs() {
+  setSt('ld','Carregando configurações...');
+  google.script.run
+    .withSuccessHandler(function(c) {
+      if (!c) { setSt('','Configure e clique em Salvar.'); return; }
+      sf('templateId',    c.templateId);
+      sf('nomeArquivo',   c.nomeArquivo);
+      sf('pastaId',       c.pastaId);
+      sf('nomeRemetente', c.nomeRemetente);
+      sf('destinatarios', c.destinatarios);
+      sf('cc',            c.cc);
+      sf('bcc',           c.bcc);
+      sf('assunto',       c.assunto);
+      sf('anexoFixo1',    c.anexoFixo1);
+      sf('anexoFixo2',    c.anexoFixo2);
+      sf('anexoFixo3',    c.anexoFixo3);
+      sf('limite',        c.limite||'100');
+      setCorpo(c.corpoEmail||'');
+
+      if (c.nomeAba) {
+        var sel = document.getElementById('nomeAba');
+        var found = false;
+        for (var i=0;i<sel.options.length;i++) {
+          if (sel.options[i].value===c.nomeAba){ sel.options[i].selected=true; found=true; break; }
+        }
+        if (!found) {
+          var o=document.createElement('option');
+          o.value=o.textContent=c.nomeAba; o.selected=true;
+          sel.appendChild(o);
+        }
+        onAbaChange(c.nomeAba);
+      }
+      setSt('ok','Configurações carregadas.');
+    })
+    .withFailureHandler(function(e){ setSt('err','Erro: '+e.message); })
+    .carregarConfiguracoes();
+}
+
+function salvar() {
+  setSt('ld','Salvando...');
+  google.script.run
+    .withSuccessHandler(function(r) {
+      if (r==='OK'){ setSt('ok','Salvo!'); toast('&#10003; Configurações salvas!','ok'); }
+      else         { setSt('err',r);       toast('&#10007; '+r,'err'); }
+    })
+    .withFailureHandler(function(e){ setSt('err',e.message); toast('&#10007; '+e.message,'err'); })
+    .salvarConfiguracoes(coletarForm());
+}
+
+function executar() {
+  if (!confirm('Executar o processamento completo?\nLinhas com "SIM" serão ignoradas.')) return;
+  setBusy(true,'run'); clearLog(); setSt('ld','Executando...');
+  google.script.run
+    .withSuccessHandler(function(r){ setBusy(false,'run'); showRes(r); })
+    .withFailureHandler(function(e){ setBusy(false,'run'); setSt('err',e.message); addLog('&#10007; '+e.message,'err'); })
+    .executarDoSidebar(false);
+}
+
+function testar() {
+  setBusy(true,'test'); clearLog(); setSt('ld','Testando 1 linha...');
+  google.script.run
+    .withSuccessHandler(function(r){ setBusy(false,'test'); showRes(r); })
+    .withFailureHandler(function(e){ setBusy(false,'test'); setSt('err',e.message); addLog('&#10007; '+e.message,'err'); })
+    .executarDoSidebar(true);
+}
+
+function coletarForm() {
+  return {
+    templateId:    gf('templateId'),
+    nomeAba:       gf('nomeAba'),
+    nomeArquivo:   gf('nomeArquivo'),
+    pastaId:       gf('pastaId'),
+    nomeRemetente: gf('nomeRemetente'),
+    destinatarios: gf('destinatarios'),
+    cc:            gf('cc'),
+    bcc:           gf('bcc'),
+    assunto:       gf('assunto'),
+    corpoEmail:    getCorpo(),
+    anexoFixo1:    gf('anexoFixo1'),
+    anexoFixo2:    gf('anexoFixo2'),
+    anexoFixo3:    gf('anexoFixo3'),
+    limite:        gf('limite')||'100'
+  };
+}
+
+function gf(id) { var e=document.getElementById(id); return e?e.value.trim():''; }
+function sf(id,v){ var e=document.getElementById(id); if(e&&v!=null) e.value=v; }
+
+function getCorpo() {
+  if (htmlMode) return document.getElementById('corpoEmail').value;
+  return document.getElementById('rteArea').value;
+}
+function setCorpo(v) {
+  document.getElementById('rteArea').value    = v||'';
+  document.getElementById('corpoEmail').value = v||'';
+}
+
+// ── RTE — operações na textarea ───────────────────
+// Insere/envolve a seleção com uma tag HTML
+function wrapTag(tag) {
+  var ta = activeTA();
+  var s = ta.selectionStart, e = ta.selectionEnd;
+  var sel = ta.value.substring(s,e);
+  var rep = '<'+tag+'>'+sel+'</'+tag+'>';
+  ta.value = ta.value.substring(0,s)+rep+ta.value.substring(e);
+  ta.selectionStart = s+tag.length+2;
+  ta.selectionEnd   = s+tag.length+2+sel.length;
+  ta.focus();
+}
+
+function applyFont(font) {
+  var ta=activeTA(), s=ta.selectionStart, e=ta.selectionEnd;
+  var sel=ta.value.substring(s,e); if(!sel) return;
+  var r='<span style="font-family:'+font+'">'+sel+'</span>';
+  ta.value=ta.value.substring(0,s)+r+ta.value.substring(e); ta.focus();
+}
+
+function applySize(size) {
+  var ta=activeTA(), s=ta.selectionStart, e=ta.selectionEnd;
+  var sel=ta.value.substring(s,e); if(!sel) return;
+  var r='<span style="font-size:'+size+'px">'+sel+'</span>';
+  ta.value=ta.value.substring(0,s)+r+ta.value.substring(e); ta.focus();
+}
+
+function applyColor(prop,color,barId) {
+  document.getElementById(barId).style.background=color;
+  var ta=activeTA(), s=ta.selectionStart, e=ta.selectionEnd;
+  var sel=ta.value.substring(s,e); if(!sel) return;
+  var r='<span style="'+prop+':'+color+'">'+sel+'</span>';
+  ta.value=ta.value.substring(0,s)+r+ta.value.substring(e); ta.focus();
+}
+
+function wrapDiv(align) {
+  var ta=activeTA(), s=ta.selectionStart, e=ta.selectionEnd;
+  var sel=ta.value.substring(s,e)||'';
+  var r='<div style="text-align:'+align+'">'+sel+'</div>';
+  ta.value=ta.value.substring(0,s)+r+ta.value.substring(e); ta.focus();
+}
+
+function wrapList(type) {
+  var ta=activeTA(), s=ta.selectionStart, e=ta.selectionEnd;
+  var sel=ta.value.substring(s,e)||'Item';
+  // divide em linhas e envolve em <li>
+  var items=sel.split('\n').map(function(l){ return '<li>'+l+'</li>'; }).join('');
+  var r='<'+type+'>'+items+'</'+type+'>';
+  ta.value=ta.value.substring(0,s)+r+ta.value.substring(e); ta.focus();
+}
+
+function insLink() {
+  var url=prompt('URL do link:','https://'); if(!url) return;
+  var ta=activeTA(), s=ta.selectionStart, e=ta.selectionEnd;
+  var sel=ta.value.substring(s,e)||url;
+  var r='<a href="'+url+'">'+sel+'</a>';
+  ta.value=ta.value.substring(0,s)+r+ta.value.substring(e); ta.focus();
+}
+
+function stripTags() {
+  var ta=activeTA(), s=ta.selectionStart, e=ta.selectionEnd;
+  if (s===e) { ta.value=ta.value.replace(/<[^>]+>/g,''); ta.focus(); return; }
+  var sel=ta.value.substring(s,e).replace(/<[^>]+>/g,'');
+  ta.value=ta.value.substring(0,s)+sel+ta.value.substring(e);
+  ta.selectionStart=s; ta.selectionEnd=s+sel.length; ta.focus();
+}
+
+function activeTA() {
+  return document.getElementById(htmlMode?'corpoEmail':'rteArea');
+}
+
+// Atalhos de teclado no editor visual
+function rteKey(e) {
+  // Ctrl+B / I / U
+  if (e.ctrlKey||e.metaKey) {
+    if (e.key==='b'){ e.preventDefault(); wrapTag('b'); return; }
+    if (e.key==='i'){ e.preventDefault(); wrapTag('i'); return; }
+    if (e.key==='u'){ e.preventDefault(); wrapTag('u'); return; }
+  }
+  // Enter → insere <br> automaticamente (só no modo visual)
+  if (e.key==='Enter' && !htmlMode) {
+    e.preventDefault();
+    var ta = document.getElementById('rteArea');
+    var s = ta.selectionStart, en = ta.selectionEnd;
+    var ins = '<br>\n';
+    ta.value = ta.value.substring(0, s) + ins + ta.value.substring(en);
+    ta.selectionStart = ta.selectionEnd = s + ins.length;
+  }
+}
+
+// Alterna modo visual / HTML
+function togHTML() {
+  htmlMode=!htmlMode;
+  var vis  =document.getElementById('rteArea');
+  var raw  =document.getElementById('corpoEmail');
+  var badge=document.getElementById('rteBadge');
+  var btn  =document.getElementById('btnHTML');
+  if (htmlMode) {
+    raw.value=vis.value;
+    vis.style.display='none'; raw.style.display='block';
+    badge.textContent='HTML'; badge.classList.add('html');
+    btn.classList.add('on');
+  } else {
+    vis.value=raw.value;
+    raw.style.display='none'; vis.style.display='block';
+    badge.textContent='Visual'; badge.classList.remove('html');
+    btn.classList.remove('on');
+  }
+}
+
+// Picker de variáveis
+function togVP() {
+  var p=document.getElementById('varPicker');
+  p.style.display=p.style.display==='none'?'block':'none';
+}
+
+function renderPills() {
+  var c=document.getElementById('vpPills'); c.innerHTML='';
+  if (!colsAtivas.length) {
+    c.innerHTML='<span class="pill-empty">Selecione uma aba primeiro.</span>'; return;
+  }
+  colsAtivas.forEach(function(col) {
+    if (!col||col==='Enviado') return;
+    var p=document.createElement('span');
+    p.className='pill'; p.textContent='<<'+col+'>>';
+    p.onclick=function(){ insVar('<<'+col+'>>'); };
+    c.appendChild(p);
+  });
+}
+
+function insVar(v) {
+  var ta=activeTA();
+  var s=ta.selectionStart, e=ta.selectionEnd;
+  ta.value=ta.value.substring(0,s)+v+ta.value.substring(e);
+  ta.selectionStart=ta.selectionEnd=s+v.length;
+  ta.focus();
+  document.getElementById('varPicker').style.display='none';
+}
+
+// ── UI Helpers ────────────────────────────────────
+function setBusy(on,w) {
+  var sp=document.getElementById(w==='run'?'spRun':'spTest');
+  var lb=document.getElementById(w==='run'?'lbRun':'lbTest');
+  var bt=document.getElementById(w==='run'?'btnRun':'btnTest');
+  sp.style.display=on?'block':'none';
+  lb.style.display=on?'none':'';
+  bt.disabled=on;
+}
+
+function setSt(t,m) {
+  var d=document.getElementById('sdot');
+  var s=document.getElementById('stxt');
+  d.className='sdot'+(t?' '+t:'');
+  s.textContent=m;
+}
+
+function toast(msg,type) {
+  var el=document.getElementById('toast');
+  el.innerHTML=msg; el.className='show '+(type||'');
+  setTimeout(function(){ el.className=''; },3200);
+}
+
+function clearLog() {
+  var b=document.getElementById('logBox');
+  b.innerHTML=''; b.style.display='none';
+}
+
+function addLog(msg,cls) {
+  var b=document.getElementById('logBox');
+  b.style.display='block';
+  var d=document.createElement('div');
+  d.className='ll '+(cls||'inf');
+  d.textContent=msg;
+  b.appendChild(d);
+  b.scrollTop=b.scrollHeight;
+}
+
+function showRes(r) {
+  (r.mensagens||[]).forEach(function(m){
+    addLog(m, m.charAt(0)==='✅'?'ok': m.charAt(0)==='❌'?'err':'inf');
+  });
+  if (r.enviados>0||r.erros>0)
+    addLog('— Enviados: '+r.enviados+' | Erros: '+r.erros+' —','inf');
+  if (r.erros>0){ setSt('err','Concluído com erros.'); toast('&#9888; '+r.enviados+' enviado(s), '+r.erros+' erro(s)','err'); }
+  else          { setSt('ok','Concluído! '+r.enviados+' enviado(s).'); toast('&#10003; '+r.enviados+' enviado(s)!','ok'); }
+}
+</script>
+</body>
+</html>
