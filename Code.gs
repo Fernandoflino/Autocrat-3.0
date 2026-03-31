@@ -49,6 +49,7 @@ function criarAbas() {
       ['ANEXO_FIXO_1', ''],
       ['ANEXO_FIXO_2', ''],
       ['ANEXO_FIXO_3', ''],
+      ['ANEXO_POR_LINHA', ''],
       ['LIMITE', '100']
     ];
     configSheet.getRange(2, 1, configKeys.length, 2).setValues(configKeys);
@@ -121,6 +122,7 @@ function salvarConfiguracoes(config) {
       'ANEXO_FIXO_1': config.anexoFixo1 || '',
       'ANEXO_FIXO_2': config.anexoFixo2 || '',
       'ANEXO_FIXO_3': config.anexoFixo3 || '',
+      'ANEXO_POR_LINHA': config.anexoPorLinha || '',
       'LIMITE': config.limite || '100'
     };
 
@@ -179,6 +181,7 @@ function carregarConfiguracoes() {
         case 'ANEXO_FIXO_1': config.anexoFixo1 = valor; break;
         case 'ANEXO_FIXO_2': config.anexoFixo2 = valor; break;
         case 'ANEXO_FIXO_3': config.anexoFixo3 = valor; break;
+        case 'ANEXO_POR_LINHA': config.anexoPorLinha = valor; break;
         case 'LIMITE':         config.limite = valor; break;
       }
     }
@@ -509,10 +512,11 @@ function normalizarEmails(str) {
  * @param {string} assunto - Assunto do e-mail.
  * @param {string} corpo - Corpo HTML do e-mail.
  * @param {Blob} pdfBlob - PDF gerado como anexo principal.
- * @param {string} anexoFixoLink - Link do arquivo fixo a anexar (pode ser vazio).
+ * @param {Array<string>} anexosFixosLinks - Lista de links de anexos fixos (pode estar vazia).
+ * @param {string} anexoPorLinhaLink - Link de anexo variável da linha atual (pode ser vazio).
  * @param {string} nomeRemetente - Nome do remetente (opcional).
  */
-function enviarEmail(destinatarios, cc, bcc, assunto, corpo, pdfBlob, anexosFixosLinks, nomeRemetente) {
+function enviarEmail(destinatarios, cc, bcc, assunto, corpo, pdfBlob, anexosFixosLinks, anexoPorLinhaLink, nomeRemetente) {
   var para = normalizarEmails(destinatarios);
   if (!para) throw new Error('Nenhum destinatário válido encontrado.');
 
@@ -530,6 +534,18 @@ function enviarEmail(destinatarios, cc, bcc, assunto, corpo, pdfBlob, anexosFixo
       Logger.log('Aviso: Não foi possível carregar anexo fixo (' + link + '): ' + e.message);
     }
   });
+
+  // Anexo variável por linha (opcional)
+  if (anexoPorLinhaLink && anexoPorLinhaLink.toString().trim() !== '') {
+    try {
+      var anexoLinhaId = extrairIdDrive(anexoPorLinhaLink);
+      var anexoLinhaFile = DriveApp.getFileById(anexoLinhaId);
+      anexos.push(anexoLinhaFile.getBlob());
+      Logger.log('Anexo por linha adicionado: ' + anexoLinhaFile.getName());
+    } catch (e) {
+      Logger.log('Aviso: Não foi possível carregar anexo por linha (' + anexoPorLinhaLink + '): ' + e.message);
+    }
+  }
 
   // Resolve nome do remetente — prioridade: campo configurado > nome real da conta > fallback
   var nomeFinal = (nomeRemetente || '').trim();
@@ -607,6 +623,7 @@ function processarLinhas(apenasUma) {
     config.anexoFixo2 || '',
     config.anexoFixo3 || ''
   ].filter(function(l) { return l.trim() !== ''; });
+  var anexoPorLinhaPadrao = config.anexoPorLinha || '';
 
   // Carrega dados
   var dados = lerDadosPlanilha(config.nomeAba);
@@ -647,6 +664,7 @@ function processarLinhas(apenasUma) {
       var bcc           = substituirVariaveis(bccPadrao, valores, mapeamento);
       var assunto       = substituirVariaveis(assuntoPadrao, valores, mapeamento);
       var corpo         = substituirVariaveis(corpoPadrao, valores, mapeamento);
+      var anexoPorLinha = substituirVariaveis(anexoPorLinhaPadrao, valores, mapeamento);
 
       // Sanitiza nome do arquivo
       nomeArquivo = nomeArquivo.replace(/[\/\\:*?"<>|]/g, '_').trim();
@@ -656,7 +674,7 @@ function processarLinhas(apenasUma) {
       var pdfResultado = gerarDocumento(templateId, pastaId, nomeArquivo, valores, mapeamento);
 
       // Envia e-mail com o PDF gerado (o anexo fixo é adicionado dentro de enviarEmail)
-      enviarEmail(destinatarios, cc, bcc, assunto, corpo, pdfResultado.blob, anexosFixosLinks, nomeRemetente);
+      enviarEmail(destinatarios, cc, bcc, assunto, corpo, pdfResultado.blob, anexosFixosLinks, anexoPorLinha, nomeRemetente);
 
       // Registra envio na planilha: Enviado + Data/Hora + Link do PDF
       var dataHoraEnvio = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd/MM/yyyy HH:mm:ss');
