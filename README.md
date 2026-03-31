@@ -1,0 +1,162 @@
+# ⚙️ Autocrat Custom — Sistema de Geração e Envio de Documentos
+> Sistema equivalente ao Autocrat, construído 100% em Google Apps Script.
+
+---
+
+## 📦 Arquivos do Projeto
+
+| Arquivo | Descrição |
+|---|---|
+| `Code.gs` | Código principal (backend) |
+| `Sidebar.html` | Interface gráfica (sidebar) |
+
+---
+
+## 🚀 Como Instalar
+
+### 1. Abra o Google Sheets
+Crie ou abra a planilha onde estão os dados.
+
+### 2. Acesse o Apps Script
+Menu: **Extensões → Apps Script**
+
+### 3. Cole os arquivos
+- Renomeie o arquivo padrão `Código.gs` para `Code.gs` e cole o conteúdo de `Code.gs`
+- Clique em **+** (novo arquivo) → **HTML** → nomeie como `Sidebar` e cole o conteúdo de `Sidebar.html`
+
+### 4. Salve e recarregue a planilha
+Pressione `Ctrl+S` no editor, volte à planilha e recarregue a página.
+
+### 5. Crie as abas necessárias
+Menu: **⚙️ Autocrat Custom → Criar Abas Necessárias**
+
+Isso criará automaticamente:
+- Aba **CONFIG** — onde as configurações são salvas
+- Aba **MAPEAMENTO** — (opcional) mapeamento de variáveis
+
+---
+
+## 📋 Estrutura da Planilha de Dados
+
+Sua aba de dados deve ter cabeçalhos na primeira linha. Exemplo:
+
+| Nome | Estado | Email | Cargo |
+|---|---|---|---|
+| João Silva | SP | joao@email.com | Analista |
+| Maria Souza | RJ | maria@email.com | Gerente |
+
+> A coluna **Enviado** será criada automaticamente.
+
+---
+
+## 📄 Configuração do Template (Google Docs)
+
+No seu Google Docs, use variáveis no formato:
+
+```
+<<NOME_DA_COLUNA>>
+```
+
+Exemplos:
+- `<<Nome>>` — insere o nome
+- `<<Estado>>` — insere o estado
+- `<<Cargo>>` — insere o cargo
+
+As variáveis funcionam **em qualquer lugar** do documento: corpo, cabeçalho, rodapé.
+
+---
+
+## ⚙️ Campos de Configuração
+
+| Campo | Descrição | Aceita Variáveis? |
+|---|---|---|
+| Template ID | ID ou link do Google Docs | ❌ |
+| Aba de Dados | Nome da aba com os dados | ❌ |
+| Nome do Arquivo | Nome base do PDF gerado | ✅ |
+| Pasta de Destino | ID ou link da pasta no Drive | ❌ |
+| Destinatários | Coluna de e-mail ou e-mails fixos | ✅ |
+| Assunto | Assunto do e-mail | ✅ |
+| Corpo do E-mail | HTML do e-mail | ✅ |
+| Anexo Fixo | Link de um arquivo no Drive | ❌ |
+| Limite | Máx. de linhas por execução | ❌ |
+
+---
+
+## 🗺️ Aba MAPEAMENTO (Opcional)
+
+Se os nomes das variáveis no template forem diferentes dos cabeçalhos da planilha, use a aba **MAPEAMENTO**:
+
+| Variável no Template | Coluna na Planilha |
+|---|---|
+| `<<NOME_COMPLETO>>` | Nome |
+| `<<UF>>` | Estado |
+| `<<EMAIL_DEST>>` | Email |
+
+Se essa aba não existir ou estiver vazia, o sistema usa correspondência direta (nome da variável = nome da coluna).
+
+---
+
+## 🔄 Fluxo de Processamento
+
+Para cada linha da planilha:
+
+1. ✅ Verifica se a coluna **Enviado** está vazia (ignora linhas com "SIM")
+2. 🔄 Substitui as variáveis em todos os campos configurados
+3. 📄 Copia o template Google Docs
+4. ✏️ Substitui as variáveis dentro do documento
+5. 🖨️ Converte o documento para PDF
+6. 💾 Salva o PDF na pasta do Drive
+7. 📎 Adiciona o PDF e o anexo fixo (se configurado)
+8. ✉️ Envia o e-mail com os anexos
+9. ✅ Marca "SIM" na coluna Enviado
+
+---
+
+## 🛡️ Permissões Necessárias
+
+Na primeira execução, o Google solicitará permissões para:
+- **Google Drive** — criar e ler arquivos
+- **Google Docs** — abrir e editar documentos
+- **Gmail** — enviar e-mails
+- **Spreadsheets** — ler e escrever na planilha
+
+Clique em **Avançado → Ir para [nome do projeto]** e autorize.
+
+---
+
+## ⚡ Dicas e Boas Práticas
+
+- **Limite recomendado**: 50–100 linhas por execução para evitar timeouts e cotas
+- **Cotas do Gmail**: O Google permite ~100 e-mails/dia para contas gratuitas e ~1.500 para Google Workspace
+- **Template compartilhado**: Certifique-se de que o template e a pasta estejam acessíveis pela conta que executa o script
+- **Teste antes**: Use sempre **🧪 Testar (1 linha)** antes de executar em massa
+- **Pasta separada**: Use uma pasta exclusiva no Drive para os PDFs gerados
+
+---
+
+## ❓ Solução de Problemas
+
+| Problema | Solução |
+|---|---|
+| "Aba não encontrada" | Verifique o nome exato da aba no campo de configuração |
+| "Template não encontrado" | Verifique se o ID/link está correto e o arquivo é acessível |
+| "Pasta não encontrada" | Verifique se o ID/link da pasta está correto |
+| E-mail não enviado | Verifique se o e-mail na planilha é válido |
+| Variáveis não substituídas | Verifique se o nome da variável corresponde exatamente ao cabeçalho |
+
+---
+
+## 📝 Exemplo de Corpo de E-mail (HTML)
+
+```html
+<p>Olá <b><<Nome>></b>,</p>
+<p>Segue em anexo o documento referente ao estado <b><<Estado>></b>.</p>
+<p>Este documento foi gerado automaticamente para o cargo de <b><<Cargo>></b>.</p>
+<br>
+<p>Atenciosamente,<br>
+<b>Equipe de Documentos</b></p>
+```
+
+---
+
+*Sistema desenvolvido com Google Apps Script — sem dependências externas.*
