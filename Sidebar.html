@@ -515,14 +515,6 @@ window.onload = function() {
   carregarConfigs();
 };
 
-function normalizarErroUi(err) {
-  var msg = (err && err.message) ? err.message : String(err || 'Erro desconhecido');
-  if (msg.indexOf('PERMISSION_DENIED') > -1) {
-    return 'PERMISSION_DENIED: o navegador bloqueou o armazenamento do Google. Habilite cookies de terceiros para docs.google.com/script.google.com e recarregue a planilha.';
-  }
-  return msg;
-}
-
 // ── Seções ───────────────────────────────────────
 function tog(hdr) {
   var b = hdr.nextElementSibling;
@@ -546,11 +538,7 @@ function carregarAbas() {
         sel.appendChild(o);
       });
     })
-    .withFailureHandler(function(e){
-      var msg = normalizarErroUi(e);
-      setSt('err','Erro ao carregar abas: ' + msg);
-      addLog('❌ Erro ao carregar abas: ' + msg, 'err');
-    })
+    .withFailureHandler(function(){})
     .listarAbas();
 }
 
@@ -601,11 +589,7 @@ function carregarConfigs() {
       }
       setSt('ok','Configurações carregadas.');
     })
-    .withFailureHandler(function(e){
-      var msg = normalizarErroUi(e);
-      setSt('err','Erro: ' + msg);
-      addLog('❌ Falha ao carregar configurações: ' + msg, 'err');
-    })
+    .withFailureHandler(function(e){ setSt('err','Erro: '+e.message); })
     .carregarConfiguracoes();
 }
 
