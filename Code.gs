@@ -198,16 +198,9 @@ function carregarConfiguracoes() {
  * @returns {Array} Lista de nomes de abas.
  */
 function listarAbas() {
-  try {
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
-    if (!ss) return [];
-    return ss.getSheets().map(function(s) {
-      return s.getName();
-    });
-  } catch (e) {
-    Logger.log('Erro ao listar abas: ' + e.message);
-    return [];
-  }
+  return SpreadsheetApp.getActiveSpreadsheet().getSheets().map(function(s) {
+    return s.getName();
+  });
 }
 
 /**
