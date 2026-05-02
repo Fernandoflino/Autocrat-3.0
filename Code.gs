@@ -654,6 +654,12 @@ function processarLinhas(apenasUma) {
   var processados = 0;
 
   for (var i = 1; i < dados.linhas.length; i++) {
+    // Regra de parada: ao encontrar coluna A vazia, encerra o processamento.
+    if (dados.linhas[i][0] === '' || dados.linhas[i][0] === null || dados.linhas[i][0] === undefined) {
+      resultado.mensagens.push('🛑 Coluna A vazia na linha ' + (i + 1) + '. Processamento encerrado.');
+      break;
+    }
+
     if (processados >= limite) {
       resultado.mensagens.push('Limite de ' + limite + ' envios atingido.');
       break;
@@ -932,6 +938,7 @@ function obterEstadoExecucao() {
 function contarLinhasEnviadas(dados) {
   var total = 0;
   for (var i = 1; i < dados.linhas.length; i++) {
+    if (dados.linhas[i][0] === '' || dados.linhas[i][0] === null || dados.linhas[i][0] === undefined) break;
     var status = dados.linhas[i][dados.indiceEnviado];
     if (status && status.toString().toUpperCase() === 'SIM') total++;
   }
@@ -941,6 +948,7 @@ function contarLinhasEnviadas(dados) {
 function contarLinhasPendentes(dados) {
   var total = 0;
   for (var i = 1; i < dados.linhas.length; i++) {
+    if (dados.linhas[i][0] === '' || dados.linhas[i][0] === null || dados.linhas[i][0] === undefined) break;
     var linha = dados.linhas[i];
     var status = linha[dados.indiceEnviado];
     var linhaVazia = linha.slice(0, dados.cabecalhos.length - 1).every(function(v) { return v === '' || v === null || v === undefined; });
