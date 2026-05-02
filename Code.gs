@@ -570,6 +570,7 @@ var LIMITE_LOGS = 120;
  */
 function processarLinhas(apenasUma) {
   definirEstadoExecucao(true);
+  limparSolicitacaoParada();
   var inicioExecucao = Date.now();
   var config = carregarConfiguracoes();
   var resultado = { enviados: 0, erros: 0, mensagens: [] };
@@ -624,16 +625,19 @@ function processarLinhas(apenasUma) {
     });
 
     var processados = 0;
+    var motivoParada = "";
 
     for (var i = 1; i < dados.linhas.length; i++) {
       // Regra de parada: coluna A vazia encerra processamento
       if (dados.linhas[i][0] === '' || dados.linhas[i][0] === null || dados.linhas[i][0] === undefined) {
         resultado.mensagens.push('🛑 Coluna A vazia na linha ' + (i + 1) + '. Processamento encerrado.');
+        motivoParada = 'coluna_a_vazia';
         break;
       }
 
       if (processados >= limite) {
         resultado.mensagens.push('Limite de ' + limite + ' envios atingido.');
+        motivoParada = 'limite_atingido';
         break;
       }
       if (processados >= capacidadeLote) {
@@ -642,6 +646,20 @@ function processarLinhas(apenasUma) {
       }
       if (Date.now() - inicioExecucao >= TEMPO_MAXIMO_EXECUCAO) {
         resultado.mensagens.push('Tempo seguro de execução atingido.');
+        motivoParada = 'tempo_atingido';
+        break;
+      }
+      if (devePararExecucao()) {
+        resultado.mensagens.push('⏹️ Execução interrompida por solicitação do usuário.');
+        motivoParada = 'parada_solicitada';
+        registrarLogRealtime({
+          status: 'Parada solicitada pelo usuário',
+          enviados: enviadosAcumulados,
+          restantes: pendentesAcumuladas,
+          progresso: calcularProgresso(enviadosAcumulados, dados.linhas.length - 1),
+          finalizado: true,
+          tempoDecorridoMs: Date.now() - inicioExecucao
+        });
         break;
       }
 
@@ -742,29 +760,34 @@ function processarLinhas(apenasUma) {
     Logger.log('Processamento concluído. Enviados: ' + resultado.enviados + ', Erros: ' + resultado.erros);
 
     var haPendencias = aindaExistemLinhasPendentes(config.nomeAba);
+
+    removerTriggersExistentes();
     if (!apenasUma && haPendencias) {
-      agendarProximaExecucao();
-      resultado.mensagens.push('⏭️ Linhas pendentes detectadas. Continuação agendada automaticamente.');
-    } else {
-      removerTriggersExistentes();
-      if (!apenasUma) resultado.mensagens.push('🏁 Processamento finalizado. Nenhuma pendência restante.');
+      resultado.mensagens.push('⏸️ Existem linhas pendentes. Execute novamente manualmente quando quiser continuar.');
+      if (motivoParada) {
+        resultado.mensagens.push('🧹 Acionadores automáticos removidos após parada: ' + motivoParada + '.');
+      }
+    }
+    if (!apenasUma && !haPendencias) {
+      resultado.mensagens.push('🏁 Processamento finalizado. Nenhuma pendência restante.');
     }
 
     registrarLogRealtime({
-      status: haPendencias && !apenasUma ? 'Retomada automática agendada' : 'Processamento finalizado',
+      status: haPendencias ? 'Processamento pausado sem reexecução automática' : 'Processamento finalizado',
       enviados: contarLinhasEnviadas(dados),
       restantes: contarLinhasPendentes(dados),
       erros: resultado.erros,
       progresso: calcularProgresso(contarLinhasEnviadas(dados), dados.linhas.length - 1),
-      triggerCriado: haPendencias && !apenasUma,
-      finalizado: !haPendencias || apenasUma,
+      triggerCriado: false,
+      finalizado: true,
+      motivoParada: motivoParada || '',
       tempoDecorridoMs: Date.now() - inicioExecucao
     });
 
     return resultado;
 
   } finally {
-    definirEstadoExecucao(false);
+    encerrarProcessosETriggers();
   }
 }
 
@@ -893,6 +916,15 @@ function limparLogsRealtime() {
 }
 
 /**
+ * Encerra estado de execução, solicitação de parada e acionadores automáticos.
+ */
+function encerrarProcessosETriggers() {
+  try { removerTriggersExistentes(); } catch (e) {}
+  try { limparSolicitacaoParada(); } catch (e) {}
+  try { definirEstadoExecucao(false); } catch (e) {}
+}
+
+/**
  * Estado de execução para a UI.
  */
 function definirEstadoExecucao(rodando) {
@@ -902,6 +934,21 @@ function definirEstadoExecucao(rodando) {
 function obterEstadoExecucao() {
   return PropertiesService.getScriptProperties().getProperty('AUTOC_EXECUTANDO') === '1';
 }
+
+function solicitarParadaExecucao() {
+  PropertiesService.getScriptProperties().setProperty('AUTOC_PARAR', '1');
+  registrarLogRealtime({ status: 'Parada solicitada via painel', finalizado: true });
+  return 'OK';
+}
+
+function devePararExecucao() {
+  return PropertiesService.getScriptProperties().getProperty('AUTOC_PARAR') === '1';
+}
+
+function limparSolicitacaoParada() {
+  PropertiesService.getScriptProperties().deleteProperty('AUTOC_PARAR');
+}
+
 
 function contarLinhasEnviadas(dados) {
   var total = 0;
