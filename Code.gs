@@ -585,6 +585,12 @@ function enviarEmail(destinatarios, cc, bcc, assunto, corpo, pdfBlob, anexosFixo
 // ─────────────────────────────────────────────
 // 9. PROCESSAMENTO PRINCIPAL
 // ─────────────────────────────────────────────
+// Constantes centralizadas para controle de execução resiliente.
+var TEMPO_MAXIMO_EXECUCAO = 5 * 60 * 1000;
+var PAUSA_ENTRE_EMAILS = 5500;
+var MAX_EMAILS_POR_LOTE = 100;
+var TEMPO_ENTRE_REEXECUCOES = 1 * 60 * 1000;
+var LIMITE_LOGS = 120;
 
 /**
  * Processa todas as linhas pendentes.
@@ -592,8 +598,11 @@ function enviarEmail(destinatarios, cc, bcc, assunto, corpo, pdfBlob, anexosFixo
  * @returns {Object} Resultado do processamento.
  */
 function processarLinhas(apenasUma) {
+  definirEstadoExecucao(true);
+  var inicioExecucao = Date.now();
   var config = carregarConfiguracoes();
   var resultado = { enviados: 0, erros: 0, mensagens: [] };
+  try {
 
   // Validações básicas
   var errosConfig = [];
@@ -610,6 +619,7 @@ function processarLinhas(apenasUma) {
   var templateId = extrairIdDrive(config.templateId);
   var pastaId = extrairIdDrive(config.pastaId);
   var limite = parseInt(config.limite) || 100;
+  limite = Math.min(limite, MAX_EMAILS_POR_LOTE);
   var nomeArquivoPadrao = config.nomeArquivo || 'Documento_<<linha>>';
   var destinatariosPadrao = config.destinatarios;
   var nomeRemetentePadrao = config.nomeRemetente || '';
@@ -628,12 +638,32 @@ function processarLinhas(apenasUma) {
   // Carrega dados
   var dados = lerDadosPlanilha(config.nomeAba);
   var mapeamento = carregarMapeamento();
+  var capacidadeLote = apenasUma ? 1 : calcularCapacidadeDoLote(limite, inicioExecucao);
+  var enviadosAntes = contarLinhasEnviadas(dados);
+  var pendentesAntes = contarLinhasPendentes(dados);
+  var enviadosAcumulados = enviadosAntes;
+  var pendentesAcumuladas = pendentesAntes;
+  registrarLogRealtime({
+    status: apenasUma ? 'Teste iniciado' : 'Execução iniciada',
+    enviados: enviadosAntes,
+    restantes: pendentesAntes,
+    progresso: calcularProgresso(enviadosAntes, dados.linhas.length - 1),
+    tempoDecorridoMs: Date.now() - inicioExecucao
+  });
 
   var processados = 0;
 
   for (var i = 1; i < dados.linhas.length; i++) {
     if (processados >= limite) {
       resultado.mensagens.push('Limite de ' + limite + ' envios atingido.');
+      break;
+    }
+    if (processados >= capacidadeLote) {
+      resultado.mensagens.push('Capacidade segura do lote atingida.');
+      break;
+    }
+    if (Date.now() - inicioExecucao >= TEMPO_MAXIMO_EXECUCAO) {
+      resultado.mensagens.push('Tempo seguro de execução atingido.');
       break;
     }
 
@@ -650,6 +680,7 @@ function processarLinhas(apenasUma) {
 
     var numLinha = i + 1;
     Logger.log('Processando linha ' + numLinha + '...');
+    var destinatarioLog = '';
 
     try {
       // Constrói mapa de valores para a linha
@@ -659,6 +690,7 @@ function processarLinhas(apenasUma) {
       // Substitui variáveis em todos os campos de texto
       var nomeArquivo   = substituirVariaveis(nomeArquivoPadrao, valores, mapeamento);
       var destinatarios = substituirVariaveis(destinatariosPadrao, valores, mapeamento);
+      destinatarioLog = destinatarios;
       var nomeRemetente = substituirVariaveis(nomeRemetentePadrao, valores, mapeamento);
       var cc            = substituirVariaveis(ccPadrao,  valores, mapeamento);
       var bcc           = substituirVariaveis(bccPadrao, valores, mapeamento);
@@ -684,16 +716,43 @@ function processarLinhas(apenasUma) {
 
       resultado.enviados++;
       processados++;
+      enviadosAcumulados++;
+      pendentesAcumuladas = Math.max(0, pendentesAcumuladas - 1);
       resultado.mensagens.push('✅ Linha ' + numLinha + ': Enviado para ' + destinatarios);
+      registrarLogRealtime({
+        linha: numLinha,
+        destinatario: destinatarios,
+        enviados: enviadosAcumulados,
+        restantes: pendentesAcumuladas,
+        progresso: calcularProgresso(enviadosAcumulados, dados.linhas.length - 1),
+        status: 'E-mail enviado',
+        tempoDecorridoMs: Date.now() - inicioExecucao
+      });
+      SpreadsheetApp.flush();
 
       // Pausa para respeitar limites da API
-      if (!apenasUma) Utilities.sleep(1500);
+      if (!apenasUma) {
+        var tempo = Math.floor(Math.random() * 5000) + 3000;
+        // entre 3 e 8 segundos
+        Utilities.sleep(tempo);
+      }
 
     } catch (e) {
       resultado.erros++;
       var msgErro = '❌ Linha ' + numLinha + ': ' + e.message;
       resultado.mensagens.push(msgErro);
       Logger.log(msgErro);
+      registrarLogRealtime({
+        linha: numLinha,
+        destinatario: destinatarioLog,
+        enviados: enviadosAcumulados,
+        restantes: pendentesAcumuladas,
+        erros: resultado.erros,
+        progresso: calcularProgresso(enviadosAcumulados, dados.linhas.length - 1),
+        status: 'Erro na linha',
+        erro: e.message,
+        tempoDecorridoMs: Date.now() - inicioExecucao
+      });
 
       // Marca erro na planilha
       try {
@@ -710,7 +769,30 @@ function processarLinhas(apenasUma) {
   }
 
   Logger.log('Processamento concluído. Enviados: ' + resultado.enviados + ', Erros: ' + resultado.erros);
+
+  var haPendencias = aindaExistemLinhasPendentes(config.nomeAba);
+  if (!apenasUma && haPendencias) {
+    agendarProximaExecucao();
+    resultado.mensagens.push('⏭️ Linhas pendentes detectadas. Continuação agendada automaticamente.');
+  } else {
+    removerTriggersExistentes();
+    if (!apenasUma) resultado.mensagens.push('🏁 Processamento finalizado. Nenhuma pendência restante.');
+  }
+
+  registrarLogRealtime({
+    status: haPendencias && !apenasUma ? 'Retomada automática agendada' : 'Processamento finalizado',
+    enviados: contarLinhasEnviadas(dados),
+    restantes: contarLinhasPendentes(dados),
+    erros: resultado.erros,
+    progresso: calcularProgresso(contarLinhasEnviadas(dados), dados.linhas.length - 1),
+    triggerCriado: haPendencias && !apenasUma,
+    finalizado: !haPendencias || apenasUma,
+    tempoDecorridoMs: Date.now() - inicioExecucao
+  });
   return resultado;
+  } finally {
+    definirEstadoExecucao(false);
+  }
 }
 
 /**
@@ -767,4 +849,107 @@ function executarDoSidebar(apenasUma) {
   } catch (e) {
     return { enviados: 0, erros: 1, mensagens: ['❌ ' + e.message] };
   }
+}
+
+/**
+ * Calcula capacidade segura do lote com base no tempo máximo e pausa entre envios.
+ */
+function calcularCapacidadeDoLote(limiteConfigurado, inicioExecucao) {
+  var restanteMs = TEMPO_MAXIMO_EXECUCAO - (Date.now() - inicioExecucao);
+  var capacidadePorTempo = Math.max(1, Math.floor(restanteMs / Math.max(PAUSA_ENTRE_EMAILS, 1)));
+  return Math.max(1, Math.min(limiteConfigurado || MAX_EMAILS_POR_LOTE, MAX_EMAILS_POR_LOTE, capacidadePorTempo));
+}
+
+/**
+ * Remove triggers antigos e agenda a próxima execução automática.
+ */
+function agendarProximaExecucao() {
+  removerTriggersExistentes();
+  ScriptApp.newTrigger('executarProcessamentoAutomatico')
+    .timeBased()
+    .after(TEMPO_ENTRE_REEXECUCOES)
+    .create();
+  registrarLogRealtime({ status: 'Trigger de continuação criado', triggerCriado: true });
+}
+
+/**
+ * Remove todos os triggers de continuação automática existentes.
+ */
+function removerTriggersExistentes() {
+  ScriptApp.getProjectTriggers().forEach(function(trigger) {
+    if (trigger.getHandlerFunction() === 'executarProcessamentoAutomatico') {
+      ScriptApp.deleteTrigger(trigger);
+    }
+  });
+}
+
+/**
+ * Retorna true se ainda houver linhas pendentes de envio.
+ */
+function aindaExistemLinhasPendentes(nomeAba) {
+  var dados = lerDadosPlanilha(nomeAba);
+  return contarLinhasPendentes(dados) > 0;
+}
+
+/**
+ * Trigger de retomada automática do processamento.
+ */
+function executarProcessamentoAutomatico() {
+  processarLinhas(false);
+}
+
+/**
+ * Registra logs realtime persistentes entre execuções.
+ */
+function registrarLogRealtime(payload) {
+  var props = PropertiesService.getScriptProperties();
+  var logs = JSON.parse(props.getProperty('AUTOC_LOGS') || '[]');
+  logs.push({
+    timestamp: new Date().toISOString(),
+    payload: payload || {}
+  });
+  if (logs.length > LIMITE_LOGS) logs = logs.slice(logs.length - LIMITE_LOGS);
+  props.setProperty('AUTOC_LOGS', JSON.stringify(logs));
+}
+
+function obterLogsRealtime() {
+  return JSON.parse(PropertiesService.getScriptProperties().getProperty('AUTOC_LOGS') || '[]');
+}
+
+function limparLogsRealtime() {
+  PropertiesService.getScriptProperties().deleteProperty('AUTOC_LOGS');
+  return 'OK';
+}
+
+function definirEstadoExecucao(rodando) {
+  PropertiesService.getScriptProperties().setProperty('AUTOC_EXECUTANDO', rodando ? '1' : '0');
+}
+
+function obterEstadoExecucao() {
+  return PropertiesService.getScriptProperties().getProperty('AUTOC_EXECUTANDO') === '1';
+}
+
+function contarLinhasEnviadas(dados) {
+  var total = 0;
+  for (var i = 1; i < dados.linhas.length; i++) {
+    var status = dados.linhas[i][dados.indiceEnviado];
+    if (status && status.toString().toUpperCase() === 'SIM') total++;
+  }
+  return total;
+}
+
+function contarLinhasPendentes(dados) {
+  var total = 0;
+  for (var i = 1; i < dados.linhas.length; i++) {
+    var linha = dados.linhas[i];
+    var status = linha[dados.indiceEnviado];
+    var linhaVazia = linha.slice(0, dados.cabecalhos.length - 1).every(function(v) { return v === '' || v === null || v === undefined; });
+    if (!linhaVazia && (!status || status.toString().toUpperCase() !== 'SIM')) total++;
+  }
+  return total;
+}
+
+function calcularProgresso(enviados, total) {
+  if (!total || total <= 0) return 0;
+  return Math.min(100, Math.round((enviados / total) * 100));
 }
