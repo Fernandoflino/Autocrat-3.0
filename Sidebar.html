@@ -203,6 +203,9 @@ select option { background:var(--surf); }
 .ll.ok  { color:var(--ok); }
 .ll.err { color:var(--err); }
 .ll.inf { color:var(--txt2); }
+.log-head { display:flex; justify-content:space-between; align-items:center; margin-top:9px; }
+.log-title { font-size:11px; color:var(--txt2); font-weight:700; text-transform:uppercase; letter-spacing:.4px; }
+.log-clear { padding:5px 8px; font-size:11px; background:var(--surf2); color:var(--txt2); border:1px solid var(--bord); }
 
 /* Status bar */
 .sbar {
@@ -491,6 +494,10 @@ select option { background:var(--surf); }
   </div>
 
   <!-- Log -->
+  <div class="log-head">
+    <span class="log-title">Log Realtime</span>
+    <button class="log-clear" onclick="limparLogsRealtime()">Limpar Logs</button>
+  </div>
   <div class="log" id="logBox"></div>
 
 </div><!-- /cnt -->
@@ -508,11 +515,13 @@ select option { background:var(--surf); }
 // ── Estado ───────────────────────────────────────
 var htmlMode   = false;
 var colsAtivas = [];
+var logTimer   = null;
 
 // ── Init ─────────────────────────────────────────
 window.onload = function() {
   carregarAbas();
   carregarConfigs();
+  iniciarLogsRealtime();
 };
 
 // ── Seções ───────────────────────────────────────
@@ -606,7 +615,7 @@ function salvar() {
 
 function executar() {
   if (!confirm('Executar o processamento completo?\nLinhas com "SIM" serão ignoradas.')) return;
-  setBusy(true,'run'); clearLog(); setSt('ld','Executando...');
+  setBusy(true,'run'); setSt('ld','Executando...');
   google.script.run
     .withSuccessHandler(function(r){ setBusy(false,'run'); showRes(r); })
     .withFailureHandler(function(e){ setBusy(false,'run'); setSt('err',e.message); addLog('&#10007; '+e.message,'err'); })
@@ -614,7 +623,7 @@ function executar() {
 }
 
 function testar() {
-  setBusy(true,'test'); clearLog(); setSt('ld','Testando 1 linha...');
+  setBusy(true,'test'); setSt('ld','Testando 1 linha...');
   google.script.run
     .withSuccessHandler(function(r){ setBusy(false,'test'); showRes(r); })
     .withFailureHandler(function(e){ setBusy(false,'test'); setSt('err',e.message); addLog('&#10007; '+e.message,'err'); })
@@ -838,6 +847,45 @@ function showRes(r) {
     addLog('— Enviados: '+r.enviados+' | Erros: '+r.erros+' —','inf');
   if (r.erros>0){ setSt('err','Concluído com erros.'); toast('&#9888; '+r.enviados+' enviado(s), '+r.erros+' erro(s)','err'); }
   else          { setSt('ok','Concluído! '+r.enviados+' enviado(s).'); toast('&#10003; '+r.enviados+' enviado(s)!','ok'); }
+}
+
+function iniciarLogsRealtime() {
+  if (logTimer) clearInterval(logTimer);
+  atualizarLogsRealtime();
+  logTimer = setInterval(atualizarLogsRealtime, 3000);
+}
+
+function atualizarLogsRealtime() {
+  google.script.run
+    .withSuccessHandler(function(logs) {
+      clearLog();
+      (logs||[]).forEach(function(item) {
+        var p = item.payload || {};
+        var ts = item.timestamp ? new Date(item.timestamp).toLocaleTimeString() : '--:--:--';
+        var partes = [];
+        if (p.status) partes.push('Status: ' + p.status);
+        if (p.linha) partes.push('Linha: ' + p.linha);
+        if (p.destinatario) partes.push('Destinatário: ' + p.destinatario);
+        if (p.enviados != null) partes.push('Enviados: ' + p.enviados);
+        if (p.restantes != null) partes.push('Restantes: ' + p.restantes);
+        if (p.erros != null) partes.push('Erros: ' + p.erros);
+        if (p.progresso != null) partes.push('Progresso: ' + p.progresso + '%');
+        if (p.tempoDecorridoMs != null) partes.push('Tempo: ' + Math.round(p.tempoDecorridoMs / 1000) + 's');
+        if (p.triggerCriado) partes.push('Trigger criado');
+        if (p.finalizado) partes.push('Finalizado');
+        if (p.erro) partes.push('Erro: ' + p.erro);
+        addLog('[' + ts + '] ' + partes.join(' | '), p.erro ? 'err' : 'inf');
+      });
+    })
+    .withFailureHandler(function(){})
+    .obterLogsRealtime();
+}
+
+function limparLogsRealtime() {
+  google.script.run
+    .withSuccessHandler(function(){ clearLog(); toast('Logs limpos','ok'); })
+    .withFailureHandler(function(e){ toast('Erro ao limpar logs: '+e.message,'err'); })
+    .limparLogsRealtime();
 }
 </script>
 </body>
