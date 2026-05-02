@@ -760,29 +760,26 @@ function processarLinhas(apenasUma) {
     Logger.log('Processamento concluído. Enviados: ' + resultado.enviados + ', Erros: ' + resultado.erros);
 
     var haPendencias = aindaExistemLinhasPendentes(config.nomeAba);
-    var podeAgendarContinuacao = !apenasUma && haPendencias && !motivoParada;
 
-    if (podeAgendarContinuacao) {
-      agendarProximaExecucao();
-      resultado.mensagens.push('⏭️ Linhas pendentes detectadas. Continuação agendada automaticamente.');
-    } else {
-      removerTriggersExistentes();
-      if (!apenasUma && haPendencias && motivoParada) {
+    removerTriggersExistentes();
+    if (!apenasUma && haPendencias) {
+      resultado.mensagens.push('⏸️ Existem linhas pendentes. Execute novamente manualmente quando quiser continuar.');
+      if (motivoParada) {
         resultado.mensagens.push('🧹 Acionadores automáticos removidos após parada: ' + motivoParada + '.');
       }
-      if (!apenasUma && !haPendencias) {
-        resultado.mensagens.push('🏁 Processamento finalizado. Nenhuma pendência restante.');
-      }
+    }
+    if (!apenasUma && !haPendencias) {
+      resultado.mensagens.push('🏁 Processamento finalizado. Nenhuma pendência restante.');
     }
 
     registrarLogRealtime({
-      status: podeAgendarContinuacao ? 'Retomada automática agendada' : 'Processamento finalizado sem agendamento',
+      status: haPendencias ? 'Processamento pausado sem reexecução automática' : 'Processamento finalizado',
       enviados: contarLinhasEnviadas(dados),
       restantes: contarLinhasPendentes(dados),
       erros: resultado.erros,
       progresso: calcularProgresso(contarLinhasEnviadas(dados), dados.linhas.length - 1),
-      triggerCriado: podeAgendarContinuacao,
-      finalizado: !podeAgendarContinuacao,
+      triggerCriado: false,
+      finalizado: true,
       motivoParada: motivoParada || '',
       tempoDecorridoMs: Date.now() - inicioExecucao
     });
@@ -790,7 +787,7 @@ function processarLinhas(apenasUma) {
     return resultado;
 
   } finally {
-    definirEstadoExecucao(false);
+    encerrarProcessosETriggers();
   }
 }
 
@@ -916,6 +913,15 @@ function obterLogsRealtime() {
 function limparLogsRealtime() {
   PropertiesService.getScriptProperties().deleteProperty('AUTOC_LOGS');
   return 'OK';
+}
+
+/**
+ * Encerra estado de execução, solicitação de parada e acionadores automáticos.
+ */
+function encerrarProcessosETriggers() {
+  try { removerTriggersExistentes(); } catch (e) {}
+  try { limparSolicitacaoParada(); } catch (e) {}
+  try { definirEstadoExecucao(false); } catch (e) {}
 }
 
 /**
