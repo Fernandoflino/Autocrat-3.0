@@ -172,15 +172,15 @@ function carregarConfiguracoes() {
         case 'PASTA_ID':       config.pastaId = valor; break;
         case 'NOME_ABA':       config.nomeAba = valor; break;
         case 'NOME_ARQUIVO':   config.nomeArquivo = valor; break;
-        case 'DESTINATARIOS':   config.destinatarios  = valor; break;
-        case 'NOME_REMETENTE':  config.nomeRemetente  = valor; break;
+        case 'DESTINATARIOS':  config.destinatarios  = valor; break;
+        case 'NOME_REMETENTE': config.nomeRemetente  = valor; break;
         case 'CC':             config.cc = valor; break;
         case 'BCC':            config.bcc = valor; break;
         case 'ASSUNTO':        config.assunto = valor; break;
         case 'CORPO_EMAIL':    config.corpoEmail = valor; break;
-        case 'ANEXO_FIXO_1': config.anexoFixo1 = valor; break;
-        case 'ANEXO_FIXO_2': config.anexoFixo2 = valor; break;
-        case 'ANEXO_FIXO_3': config.anexoFixo3 = valor; break;
+        case 'ANEXO_FIXO_1':   config.anexoFixo1 = valor; break;
+        case 'ANEXO_FIXO_2':   config.anexoFixo2 = valor; break;
+        case 'ANEXO_FIXO_3':   config.anexoFixo3 = valor; break;
         case 'ANEXO_POR_LINHA': config.anexoPorLinha = valor; break;
         case 'LIMITE':         config.limite = valor; break;
       }
@@ -248,10 +248,10 @@ function extrairIdDrive(linkOuId) {
   // Padrões de extração de ID
   var padroes = [
     /\/d\/([a-zA-Z0-9_-]{25,})/,          // /d/ID (Docs, Sheets, etc.)
-    /\/folders\/([a-zA-Z0-9_-]{25,})/,     // /folders/ID
-    /id=([a-zA-Z0-9_-]{25,})/,             // ?id=ID
-    /\/file\/d\/([a-zA-Z0-9_-]{25,})/,     // /file/d/ID
-    /open\?id=([a-zA-Z0-9_-]{25,})/        // open?id=ID
+    /\/folders\/([a-zA-Z0-9_-]{25,})/,    // /folders/ID
+    /id=([a-zA-Z0-9_-]{25,})/,            // ?id=ID
+    /\/file\/d\/([a-zA-Z0-9_-]{25,})/,    // /file/d/ID
+    /open\?id=([a-zA-Z0-9_-]{25,})/       // open?id=ID
   ];
 
   for (var i = 0; i < padroes.length; i++) {
@@ -366,7 +366,7 @@ function substituirVariaveis(texto, valores, mapeamento) {
   var match;
 
   while ((match = regex.exec(texto)) !== null) {
-    var varCompleta = match[0];  // ex: <<NOME>>
+    var varCompleta = match[0];   // ex: <<NOME>>
     var varNome = match[1].trim(); // ex: NOME
 
     var valor = '';
@@ -428,10 +428,6 @@ function gerarDocumento(templateId, pastaId, nomeArquivo, valores, mapeamento) {
     var header = doc.getHeader();
     var footer = doc.getFooter();
 
-    // Substitui variáveis no corpo
-    var regex = /<<([^>]+)>>/g;
-    var textoCorpo = body.getText();
-
     // Substituição direta no corpo do documento
     substituirNoElemento(body, valores, mapeamento);
     if (header) substituirNoElemento(header, valores, mapeamento);
@@ -443,26 +439,20 @@ function gerarDocumento(templateId, pastaId, nomeArquivo, valores, mapeamento) {
     var pdfBlob = DriveApp.getFileById(docId).getAs('application/pdf');
     pdfBlob.setName(nomeArquivo + '.pdf');
 
-    // Salva o PDF na pasta (apenas o PDF gerado — o anexo fixo NÃO é salvo aqui)
     var pdfFile = pasta.createFile(pdfBlob);
     var linkPdf = pdfFile.getUrl();
 
     return { blob: pdfBlob, link: linkPdf };
 
   } finally {
-    // Remove o arquivo temporário do Docs
     try { DriveApp.getFileById(docId).setTrashed(true); } catch(e) {}
   }
 }
 
 /**
  * Substitui variáveis em um elemento do documento (body, header, footer).
- * @param {DocumentApp.Element} elemento - Elemento do documento.
- * @param {Object} valores - Valores para substituição.
- * @param {Object} mapeamento - Mapeamento de variáveis.
  */
 function substituirNoElemento(elemento, valores, mapeamento) {
-  // Substitui via replaceText do DocumentApp
   var textoCompleto = elemento.getText();
   var regex = /<<([^>]+)>>/g;
   var match;
@@ -479,7 +469,6 @@ function substituirNoElemento(elemento, valores, mapeamento) {
       valor = valores[varNome] !== undefined ? valores[varNome].toString() : '';
     }
 
-    // Escapa caracteres especiais para regex
     var escapado = varCompleta.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     elemento.replaceText(escapado, valor);
   }
@@ -492,8 +481,6 @@ function substituirNoElemento(elemento, valores, mapeamento) {
 
 /**
  * Normaliza uma string de e-mails separados por vírgula ou ponto-e-vírgula.
- * @param {string} str - String de e-mails.
- * @returns {string} E-mails separados por vírgula, ou string vazia.
  */
 function normalizarEmails(str) {
   if (!str || str.trim() === '') return '';
@@ -505,16 +492,7 @@ function normalizarEmails(str) {
 }
 
 /**
- * Envia e-mail com os anexos gerados, saindo da caixa de enviados do usuário.
- * @param {string} destinatarios - E-mails (Para).
- * @param {string} cc - E-mails em cópia (CC). Pode ser vazio.
- * @param {string} bcc - E-mails em cópia oculta (CCO). Pode ser vazio.
- * @param {string} assunto - Assunto do e-mail.
- * @param {string} corpo - Corpo HTML do e-mail.
- * @param {Blob} pdfBlob - PDF gerado como anexo principal.
- * @param {Array<string>} anexosFixosLinks - Lista de links de anexos fixos (pode estar vazia).
- * @param {string} anexoPorLinhaLink - Link de anexo variável da linha atual (pode ser vazio).
- * @param {string} nomeRemetente - Nome do remetente (opcional).
+ * Envia e-mail com anexos.
  */
 function enviarEmail(destinatarios, cc, bcc, assunto, corpo, pdfBlob, anexosFixosLinks, anexoPorLinhaLink, nomeRemetente) {
   var para = normalizarEmails(destinatarios);
@@ -522,7 +500,6 @@ function enviarEmail(destinatarios, cc, bcc, assunto, corpo, pdfBlob, anexosFixo
 
   var anexos = [pdfBlob];
 
-  // Adiciona cada anexo fixo configurado (1, 2 ou 3)
   (anexosFixosLinks || []).forEach(function(link) {
     if (!link || link.trim() === '') return;
     try {
@@ -535,7 +512,6 @@ function enviarEmail(destinatarios, cc, bcc, assunto, corpo, pdfBlob, anexosFixo
     }
   });
 
-  // Anexo variável por linha (opcional)
   if (anexoPorLinhaLink && anexoPorLinhaLink.toString().trim() !== '') {
     try {
       var anexoLinhaId = extrairIdDrive(anexoPorLinhaLink);
@@ -547,7 +523,6 @@ function enviarEmail(destinatarios, cc, bcc, assunto, corpo, pdfBlob, anexosFixo
     }
   }
 
-  // Resolve nome do remetente — prioridade: campo configurado > nome real da conta > fallback
   var nomeFinal = (nomeRemetente || '').trim();
   if (!nomeFinal) {
     try {
@@ -556,7 +531,6 @@ function enviarEmail(destinatarios, cc, bcc, assunto, corpo, pdfBlob, anexosFixo
     } catch(e) {}
   }
   if (!nomeFinal) {
-    // Fallback: transforma a parte local do e-mail em nome legível (ex: "joao.silva" → "joao silva")
     nomeFinal = Session.getActiveUser().getEmail().split('@')[0].replace(/[._]/g, ' ');
   }
 
@@ -564,8 +538,6 @@ function enviarEmail(destinatarios, cc, bcc, assunto, corpo, pdfBlob, anexosFixo
     htmlBody: corpo,
     attachments: anexos,
     name: nomeFinal
-    // Nota: o GmailApp sempre envia pelo endereço autenticado do usuário,
-    // então o e-mail aparece na caixa de Enviados normalmente, igual ao Autocrat.
   };
 
   var ccNorm  = normalizarEmails(cc);
@@ -585,7 +557,8 @@ function enviarEmail(destinatarios, cc, bcc, assunto, corpo, pdfBlob, anexosFixo
 // ─────────────────────────────────────────────
 // 9. PROCESSAMENTO PRINCIPAL
 // ─────────────────────────────────────────────
-// Constantes centralizadas para controle de execução resiliente.
+
+// Constantes centralizadas
 var TEMPO_MAXIMO_EXECUCAO = 5 * 60 * 1000;
 var PAUSA_ENTRE_EMAILS = 5500;
 var MAX_EMAILS_POR_LOTE = 100;
@@ -593,216 +566,210 @@ var TEMPO_ENTRE_REEXECUCOES = 1 * 60 * 1000;
 var LIMITE_LOGS = 120;
 
 /**
- * Processa todas as linhas pendentes.
- * @param {boolean} apenasUma - Se true, processa apenas a primeira linha pendente (modo teste).
- * @returns {Object} Resultado do processamento.
+ * Processa linhas pendentes.
  */
 function processarLinhas(apenasUma) {
   definirEstadoExecucao(true);
   var inicioExecucao = Date.now();
   var config = carregarConfiguracoes();
   var resultado = { enviados: 0, erros: 0, mensagens: [] };
+
   try {
+    var errosConfig = [];
+    if (!config.templateId) errosConfig.push('ID do Template não configurado.');
+    if (!config.pastaId) errosConfig.push('ID da Pasta de Destino não configurada.');
+    if (!config.nomeAba) errosConfig.push('Nome da Aba de Dados não configurado.');
+    if (!config.destinatarios) errosConfig.push('Campo de Destinatários não configurado.');
+    if (!config.assunto) errosConfig.push('Assunto do e-mail não configurado.');
 
-  // Validações básicas
-  var errosConfig = [];
-  if (!config.templateId) errosConfig.push('ID do Template não configurado.');
-  if (!config.pastaId) errosConfig.push('ID da Pasta de Destino não configurada.');
-  if (!config.nomeAba) errosConfig.push('Nome da Aba de Dados não configurado.');
-  if (!config.destinatarios) errosConfig.push('Campo de Destinatários não configurado.');
-  if (!config.assunto) errosConfig.push('Assunto do e-mail não configurado.');
-
-  if (errosConfig.length > 0) {
-    throw new Error('Configuração incompleta:\n• ' + errosConfig.join('\n• '));
-  }
-
-  var templateId = extrairIdDrive(config.templateId);
-  var pastaId = extrairIdDrive(config.pastaId);
-  var limite = parseInt(config.limite) || 100;
-  limite = Math.min(limite, MAX_EMAILS_POR_LOTE);
-  var nomeArquivoPadrao = config.nomeArquivo || 'Documento_<<linha>>';
-  var destinatariosPadrao = config.destinatarios;
-  var nomeRemetentePadrao = config.nomeRemetente || '';
-  var ccPadrao  = config.cc  || '';
-  var bccPadrao = config.bcc || '';
-  var assuntoPadrao = config.assunto;
-  var corpoPadrao = config.corpoEmail || '';
-  // Monta lista de links de anexos fixos (ignora vazios)
-  var anexosFixosLinks = [
-    config.anexoFixo1 || '',
-    config.anexoFixo2 || '',
-    config.anexoFixo3 || ''
-  ].filter(function(l) { return l.trim() !== ''; });
-  var anexoPorLinhaPadrao = config.anexoPorLinha || '';
-
-  // Carrega dados
-  var dados = lerDadosPlanilha(config.nomeAba);
-  var mapeamento = carregarMapeamento();
-  var capacidadeLote = apenasUma ? 1 : calcularCapacidadeDoLote(limite, inicioExecucao);
-  var enviadosAntes = contarLinhasEnviadas(dados);
-  var pendentesAntes = contarLinhasPendentes(dados);
-  var enviadosAcumulados = enviadosAntes;
-  var pendentesAcumuladas = pendentesAntes;
-  registrarLogRealtime({
-    status: apenasUma ? 'Teste iniciado' : 'Execução iniciada',
-    enviados: enviadosAntes,
-    restantes: pendentesAntes,
-    progresso: calcularProgresso(enviadosAntes, dados.linhas.length - 1),
-    tempoDecorridoMs: Date.now() - inicioExecucao
-  });
-
-  var processados = 0;
-
-  for (var i = 1; i < dados.linhas.length; i++) {
-    // Regra de parada: ao encontrar coluna A vazia, encerra o processamento.
-    if (dados.linhas[i][0] === '' || dados.linhas[i][0] === null || dados.linhas[i][0] === undefined) {
-      resultado.mensagens.push('🛑 Coluna A vazia na linha ' + (i + 1) + '. Processamento encerrado.');
-      break;
+    if (errosConfig.length > 0) {
+      throw new Error('Configuração incompleta:\n• ' + errosConfig.join('\n• '));
     }
 
-    if (processados >= limite) {
-      resultado.mensagens.push('Limite de ' + limite + ' envios atingido.');
-      break;
-    }
-    if (processados >= capacidadeLote) {
-      resultado.mensagens.push('Capacidade segura do lote atingida.');
-      break;
-    }
-    if (Date.now() - inicioExecucao >= TEMPO_MAXIMO_EXECUCAO) {
-      resultado.mensagens.push('Tempo seguro de execução atingido.');
-      break;
-    }
+    var templateId = extrairIdDrive(config.templateId);
+    var pastaId = extrairIdDrive(config.pastaId);
+    var limite = parseInt(config.limite) || 100;
+    limite = Math.min(limite, MAX_EMAILS_POR_LOTE);
 
-    var linha = dados.linhas[i];
+    var nomeArquivoPadrao = config.nomeArquivo || 'Documento_<<linha>>';
+    var destinatariosPadrao = config.destinatarios;
+    var nomeRemetentePadrao = config.nomeRemetente || '';
+    var ccPadrao  = config.cc  || '';
+    var bccPadrao = config.bcc || '';
+    var assuntoPadrao = config.assunto;
+    var corpoPadrao = config.corpoEmail || '';
 
-    // Pula linhas já enviadas
-    if (linha[dados.indiceEnviado] && linha[dados.indiceEnviado].toString().toUpperCase() === 'SIM') {
-      continue;
-    }
+    var anexosFixosLinks = [
+      config.anexoFixo1 || '',
+      config.anexoFixo2 || '',
+      config.anexoFixo3 || ''
+    ].filter(function(l) { return l.trim() !== ''; });
 
-    // Pula linhas completamente vazias
-    var linhaVazia = linha.slice(0, dados.cabecalhos.length - 1).every(function(v) { return v === '' || v === null || v === undefined; });
-    if (linhaVazia) continue;
+    var anexoPorLinhaPadrao = config.anexoPorLinha || '';
 
-    var numLinha = i + 1;
-    Logger.log('Processando linha ' + numLinha + '...');
-    var destinatarioLog = '';
+    var dados = lerDadosPlanilha(config.nomeAba);
+    var mapeamento = carregarMapeamento();
+    var capacidadeLote = apenasUma ? 1 : calcularCapacidadeDoLote(limite, inicioExecucao);
+    var enviadosAntes = contarLinhasEnviadas(dados);
+    var pendentesAntes = contarLinhasPendentes(dados);
+    var enviadosAcumulados = enviadosAntes;
+    var pendentesAcumuladas = pendentesAntes;
 
-    try {
-      // Constrói mapa de valores para a linha
-      var valores = construirMapaValores(dados.cabecalhos, linha);
-      valores['linha'] = numLinha; // Variável especial <<linha>>
+    registrarLogRealtime({
+      status: apenasUma ? 'Teste iniciado' : 'Execução iniciada',
+      enviados: enviadosAntes,
+      restantes: pendentesAntes,
+      progresso: calcularProgresso(enviadosAntes, dados.linhas.length - 1),
+      tempoDecorridoMs: Date.now() - inicioExecucao
+    });
 
-      // Substitui variáveis em todos os campos de texto
-      var nomeArquivo   = substituirVariaveis(nomeArquivoPadrao, valores, mapeamento);
-      var destinatarios = substituirVariaveis(destinatariosPadrao, valores, mapeamento);
-      destinatarioLog = destinatarios;
-      var nomeRemetente = substituirVariaveis(nomeRemetentePadrao, valores, mapeamento);
-      var cc            = substituirVariaveis(ccPadrao,  valores, mapeamento);
-      var bcc           = substituirVariaveis(bccPadrao, valores, mapeamento);
-      var assunto       = substituirVariaveis(assuntoPadrao, valores, mapeamento);
-      var corpo         = substituirVariaveis(corpoPadrao, valores, mapeamento);
-      var anexoPorLinha = substituirVariaveis(anexoPorLinhaPadrao, valores, mapeamento);
+    var processados = 0;
 
-      // Sanitiza nome do arquivo
-      nomeArquivo = nomeArquivo.replace(/[\/\\:*?"<>|]/g, '_').trim();
-      if (!nomeArquivo) nomeArquivo = 'Documento_linha_' + numLinha;
-
-      // Gera documento PDF e salva na pasta
-      var pdfResultado = gerarDocumento(templateId, pastaId, nomeArquivo, valores, mapeamento);
-
-      // Envia e-mail com o PDF gerado (o anexo fixo é adicionado dentro de enviarEmail)
-      enviarEmail(destinatarios, cc, bcc, assunto, corpo, pdfResultado.blob, anexosFixosLinks, anexoPorLinha, nomeRemetente);
-
-      // Registra envio na planilha: Enviado + Data/Hora + Link do PDF
-      var dataHoraEnvio = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd/MM/yyyy HH:mm:ss');
-      dados.sheet.getRange(i + 1, dados.indiceEnviado  + 1).setValue('SIM');
-      dados.sheet.getRange(i + 1, dados.indiceData     + 1).setValue(dataHoraEnvio);
-      dados.sheet.getRange(i + 1, dados.indiceLinkPdf  + 1).setValue(pdfResultado.link);
-
-      resultado.enviados++;
-      processados++;
-      enviadosAcumulados++;
-      pendentesAcumuladas = Math.max(0, pendentesAcumuladas - 1);
-      resultado.mensagens.push('✅ Linha ' + numLinha + ': Enviado para ' + destinatarios);
-      registrarLogRealtime({
-        linha: numLinha,
-        destinatario: destinatarios,
-        enviados: enviadosAcumulados,
-        restantes: pendentesAcumuladas,
-        progresso: calcularProgresso(enviadosAcumulados, dados.linhas.length - 1),
-        status: 'E-mail enviado',
-        tempoDecorridoMs: Date.now() - inicioExecucao
-      });
-      SpreadsheetApp.flush();
-
-      // Pausa para respeitar limites da API
-      if (!apenasUma) {
-        var tempo = Math.floor(Math.random() * 5000) + 3000;
-        // entre 3 e 8 segundos
-        Utilities.sleep(tempo);
+    for (var i = 1; i < dados.linhas.length; i++) {
+      // Regra de parada: coluna A vazia encerra processamento
+      if (dados.linhas[i][0] === '' || dados.linhas[i][0] === null || dados.linhas[i][0] === undefined) {
+        resultado.mensagens.push('🛑 Coluna A vazia na linha ' + (i + 1) + '. Processamento encerrado.');
+        break;
       }
 
-    } catch (e) {
-      resultado.erros++;
-      var msgErro = '❌ Linha ' + numLinha + ': ' + e.message;
-      resultado.mensagens.push(msgErro);
-      Logger.log(msgErro);
-      registrarLogRealtime({
-        linha: numLinha,
-        destinatario: destinatarioLog,
-        enviados: enviadosAcumulados,
-        restantes: pendentesAcumuladas,
-        erros: resultado.erros,
-        progresso: calcularProgresso(enviadosAcumulados, dados.linhas.length - 1),
-        status: 'Erro na linha',
-        erro: e.message,
-        tempoDecorridoMs: Date.now() - inicioExecucao
-      });
+      if (processados >= limite) {
+        resultado.mensagens.push('Limite de ' + limite + ' envios atingido.');
+        break;
+      }
+      if (processados >= capacidadeLote) {
+        resultado.mensagens.push('Capacidade segura do lote atingida.');
+        break;
+      }
+      if (Date.now() - inicioExecucao >= TEMPO_MAXIMO_EXECUCAO) {
+        resultado.mensagens.push('Tempo seguro de execução atingido.');
+        break;
+      }
 
-      // Marca erro na planilha
+      var linha = dados.linhas[i];
+
+      if (linha[dados.indiceEnviado] && linha[dados.indiceEnviado].toString().toUpperCase() === 'SIM') {
+        continue;
+      }
+
+      var linhaVazia = linha.slice(0, dados.cabecalhos.length - 1).every(function(v) { return v === '' || v === null || v === undefined; });
+      if (linhaVazia) continue;
+
+      var numLinha = i + 1;
+      Logger.log('Processando linha ' + numLinha + '...');
+      var destinatarioLog = '';
+
       try {
-        dados.sheet.getRange(i + 1, dados.indiceEnviado + 1).setValue('ERRO: ' + e.message.substring(0, 100));
-      } catch(e2) {}
+        var valores = construirMapaValores(dados.cabecalhos, linha);
+        valores['linha'] = numLinha;
+
+        var nomeArquivo   = substituirVariaveis(nomeArquivoPadrao, valores, mapeamento);
+        var destinatarios = substituirVariaveis(destinatariosPadrao, valores, mapeamento);
+        destinatarioLog = destinatarios;
+        var nomeRemetente = substituirVariaveis(nomeRemetentePadrao, valores, mapeamento);
+        var cc            = substituirVariaveis(ccPadrao,  valores, mapeamento);
+        var bcc           = substituirVariaveis(bccPadrao, valores, mapeamento);
+        var assunto       = substituirVariaveis(assuntoPadrao, valores, mapeamento);
+        var corpo         = substituirVariaveis(corpoPadrao, valores, mapeamento);
+        var anexoPorLinha = substituirVariaveis(anexoPorLinhaPadrao, valores, mapeamento);
+
+        nomeArquivo = nomeArquivo.replace(/[\/\\:*?"<>|]/g, '_').trim();
+        if (!nomeArquivo) nomeArquivo = 'Documento_linha_' + numLinha;
+
+        var pdfResultado = gerarDocumento(templateId, pastaId, nomeArquivo, valores, mapeamento);
+
+        enviarEmail(destinatarios, cc, bcc, assunto, corpo, pdfResultado.blob, anexosFixosLinks, anexoPorLinha, nomeRemetente);
+
+        var dataHoraEnvio = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd/MM/yyyy HH:mm:ss');
+        dados.sheet.getRange(i + 1, dados.indiceEnviado  + 1).setValue('SIM');
+        dados.sheet.getRange(i + 1, dados.indiceData     + 1).setValue(dataHoraEnvio);
+        dados.sheet.getRange(i + 1, dados.indiceLinkPdf  + 1).setValue(pdfResultado.link);
+
+        resultado.enviados++;
+        processados++;
+        enviadosAcumulados++;
+        pendentesAcumuladas = Math.max(0, pendentesAcumuladas - 1);
+
+        resultado.mensagens.push('✅ Linha ' + numLinha + ': Enviado para ' + destinatarios);
+
+        registrarLogRealtime({
+          linha: numLinha,
+          destinatario: destinatarios,
+          enviados: enviadosAcumulados,
+          restantes: pendentesAcumuladas,
+          progresso: calcularProgresso(enviadosAcumulados, dados.linhas.length - 1),
+          status: 'E-mail enviado',
+          tempoDecorridoMs: Date.now() - inicioExecucao
+        });
+
+        SpreadsheetApp.flush();
+
+        // Pausa aleatória de 3 a 8 segundos
+        if (!apenasUma) {
+          var tempo = Math.floor(Math.random() * 5000) + 3000;
+          Utilities.sleep(tempo);
+        }
+
+      } catch (e) {
+        resultado.erros++;
+        var msgErro = '❌ Linha ' + numLinha + ': ' + e.message;
+        resultado.mensagens.push(msgErro);
+        Logger.log(msgErro);
+
+        registrarLogRealtime({
+          linha: numLinha,
+          destinatario: destinatarioLog,
+          enviados: enviadosAcumulados,
+          restantes: pendentesAcumuladas,
+          erros: resultado.erros,
+          progresso: calcularProgresso(enviadosAcumulados, dados.linhas.length - 1),
+          status: 'Erro na linha',
+          erro: e.message,
+          tempoDecorridoMs: Date.now() - inicioExecucao
+        });
+
+        try {
+          dados.sheet.getRange(i + 1, dados.indiceEnviado + 1).setValue('ERRO: ' + e.message.substring(0, 100));
+        } catch(e2) {}
+      }
+
+      if (apenasUma) break;
     }
 
-    // Modo teste: para após a primeira linha
-    if (apenasUma) break;
-  }
+    if (resultado.enviados === 0 && resultado.erros === 0) {
+      resultado.mensagens.push('ℹ️ Nenhuma linha pendente encontrada.');
+    }
 
-  if (resultado.enviados === 0 && resultado.erros === 0) {
-    resultado.mensagens.push('ℹ️ Nenhuma linha pendente encontrada.');
-  }
+    Logger.log('Processamento concluído. Enviados: ' + resultado.enviados + ', Erros: ' + resultado.erros);
 
-  Logger.log('Processamento concluído. Enviados: ' + resultado.enviados + ', Erros: ' + resultado.erros);
+    var haPendencias = aindaExistemLinhasPendentes(config.nomeAba);
+    if (!apenasUma && haPendencias) {
+      agendarProximaExecucao();
+      resultado.mensagens.push('⏭️ Linhas pendentes detectadas. Continuação agendada automaticamente.');
+    } else {
+      removerTriggersExistentes();
+      if (!apenasUma) resultado.mensagens.push('🏁 Processamento finalizado. Nenhuma pendência restante.');
+    }
 
-  var haPendencias = aindaExistemLinhasPendentes(config.nomeAba);
-  if (!apenasUma && haPendencias) {
-    agendarProximaExecucao();
-    resultado.mensagens.push('⏭️ Linhas pendentes detectadas. Continuação agendada automaticamente.');
-  } else {
-    removerTriggersExistentes();
-    if (!apenasUma) resultado.mensagens.push('🏁 Processamento finalizado. Nenhuma pendência restante.');
-  }
+    registrarLogRealtime({
+      status: haPendencias && !apenasUma ? 'Retomada automática agendada' : 'Processamento finalizado',
+      enviados: contarLinhasEnviadas(dados),
+      restantes: contarLinhasPendentes(dados),
+      erros: resultado.erros,
+      progresso: calcularProgresso(contarLinhasEnviadas(dados), dados.linhas.length - 1),
+      triggerCriado: haPendencias && !apenasUma,
+      finalizado: !haPendencias || apenasUma,
+      tempoDecorridoMs: Date.now() - inicioExecucao
+    });
 
-  registrarLogRealtime({
-    status: haPendencias && !apenasUma ? 'Retomada automática agendada' : 'Processamento finalizado',
-    enviados: contarLinhasEnviadas(dados),
-    restantes: contarLinhasPendentes(dados),
-    erros: resultado.erros,
-    progresso: calcularProgresso(contarLinhasEnviadas(dados), dados.linhas.length - 1),
-    triggerCriado: haPendencias && !apenasUma,
-    finalizado: !haPendencias || apenasUma,
-    tempoDecorridoMs: Date.now() - inicioExecucao
-  });
-  return resultado;
+    return resultado;
+
   } finally {
     definirEstadoExecucao(false);
   }
 }
 
 /**
- * Executa o processamento completo (chamado pelo menu ou botão).
+ * Executa processamento completo.
  */
 function executarProcessamento() {
   var ui = SpreadsheetApp.getUi();
@@ -821,7 +788,7 @@ function executarProcessamento() {
 }
 
 /**
- * Testa o processamento com apenas uma linha (chamado pelo menu ou botão).
+ * Testa com uma linha.
  */
 function testarUmaLinha() {
   var ui = SpreadsheetApp.getUi();
@@ -845,9 +812,7 @@ function testarUmaLinha() {
 }
 
 /**
- * Função chamada pelo sidebar para executar processamento e retornar resultado.
- * @param {boolean} apenasUma - Modo teste.
- * @returns {Object} Resultado do processamento.
+ * Chamada pelo sidebar.
  */
 function executarDoSidebar(apenasUma) {
   try {
@@ -858,7 +823,7 @@ function executarDoSidebar(apenasUma) {
 }
 
 /**
- * Calcula capacidade segura do lote com base no tempo máximo e pausa entre envios.
+ * Calcula capacidade segura do lote.
  */
 function calcularCapacidadeDoLote(limiteConfigurado, inicioExecucao) {
   var restanteMs = TEMPO_MAXIMO_EXECUCAO - (Date.now() - inicioExecucao);
@@ -867,7 +832,7 @@ function calcularCapacidadeDoLote(limiteConfigurado, inicioExecucao) {
 }
 
 /**
- * Remove triggers antigos e agenda a próxima execução automática.
+ * Agenda próxima execução automática.
  */
 function agendarProximaExecucao() {
   removerTriggersExistentes();
@@ -879,7 +844,7 @@ function agendarProximaExecucao() {
 }
 
 /**
- * Remove todos os triggers de continuação automática existentes.
+ * Remove triggers antigos.
  */
 function removerTriggersExistentes() {
   ScriptApp.getProjectTriggers().forEach(function(trigger) {
@@ -890,7 +855,7 @@ function removerTriggersExistentes() {
 }
 
 /**
- * Retorna true se ainda houver linhas pendentes de envio.
+ * Verifica pendências.
  */
 function aindaExistemLinhasPendentes(nomeAba) {
   var dados = lerDadosPlanilha(nomeAba);
@@ -898,14 +863,14 @@ function aindaExistemLinhasPendentes(nomeAba) {
 }
 
 /**
- * Trigger de retomada automática do processamento.
+ * Handler de trigger automático.
  */
 function executarProcessamentoAutomatico() {
   processarLinhas(false);
 }
 
 /**
- * Registra logs realtime persistentes entre execuções.
+ * Logs realtime persistentes.
  */
 function registrarLogRealtime(payload) {
   var props = PropertiesService.getScriptProperties();
@@ -927,6 +892,9 @@ function limparLogsRealtime() {
   return 'OK';
 }
 
+/**
+ * Estado de execução para a UI.
+ */
 function definirEstadoExecucao(rodando) {
   PropertiesService.getScriptProperties().setProperty('AUTOC_EXECUTANDO', rodando ? '1' : '0');
 }
