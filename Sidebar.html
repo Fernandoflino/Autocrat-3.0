@@ -334,15 +334,11 @@ select option { background:var(--surf); }
         <input type="text" id="assunto" placeholder="Documento para &lt;&lt;NOME&gt;&gt; - &lt;&lt;ESTADO&gt;&gt;">
       </div>
 
-      <!-- ── Editor Rico ── -->
       <div class="f">
         <label>Corpo do E-mail <span class="hin">(editor visual — aceita variáveis)</span></label>
 
         <div class="rte-wrap">
-
-          <!-- Toolbar -->
           <div class="tb">
-
             <select class="tb-sel" id="tbFont" title="Fonte" onchange="applyFont(this.value)">
               <option value="Arial" selected>Arial</option>
               <option value="Georgia">Georgia</option>
@@ -366,10 +362,10 @@ select option { background:var(--surf); }
 
             <div class="tb-div"></div>
 
-            <button type="button" class="tb-b" title="Negrito (Ctrl+B)"    onclick="wrapTag('b')"><b>B</b></button>
-            <button type="button" class="tb-b" title="Itálico (Ctrl+I)"    onclick="wrapTag('i')"><i>I</i></button>
+            <button type="button" class="tb-b" title="Negrito (Ctrl+B)" onclick="wrapTag('b')"><b>B</b></button>
+            <button type="button" class="tb-b" title="Itálico (Ctrl+I)" onclick="wrapTag('i')"><i>I</i></button>
             <button type="button" class="tb-b" title="Sublinhado (Ctrl+U)" onclick="wrapTag('u')"><u>U</u></button>
-            <button type="button" class="tb-b" title="Tachado"             onclick="wrapTag('s')"><s>S</s></button>
+            <button type="button" class="tb-b" title="Tachado" onclick="wrapTag('s')"><s>S</s></button>
 
             <div class="tb-div"></div>
 
@@ -387,33 +383,30 @@ select option { background:var(--surf); }
 
             <div class="tb-div"></div>
 
-            <button type="button" class="tb-b" title="Alinhar esquerda"  onclick="wrapDiv('left')">&#8592;&#9776;</button>
-            <button type="button" class="tb-b" title="Centralizar"       onclick="wrapDiv('center')">&#9632;</button>
-            <button type="button" class="tb-b" title="Alinhar direita"   onclick="wrapDiv('right')">&#9776;&#8594;</button>
+            <button type="button" class="tb-b" title="Alinhar esquerda" onclick="wrapDiv('left')">&#8592;&#9776;</button>
+            <button type="button" class="tb-b" title="Centralizar" onclick="wrapDiv('center')">&#9632;</button>
+            <button type="button" class="tb-b" title="Alinhar direita" onclick="wrapDiv('right')">&#9776;&#8594;</button>
 
             <div class="tb-div"></div>
 
             <button type="button" class="tb-b" title="Lista marcadores" onclick="wrapList('ul')">&#8226;&#9776;</button>
-            <button type="button" class="tb-b" title="Lista numerada"   onclick="wrapList('ol')">1&#9776;</button>
+            <button type="button" class="tb-b" title="Lista numerada" onclick="wrapList('ol')">1&#9776;</button>
 
             <div class="tb-div"></div>
 
-            <button type="button" class="tb-b" title="Inserir link"        onclick="insLink()">&#128279;</button>
-            <button type="button" class="tb-b" title="Remover tags HTML"   onclick="stripTags()">&#10006;f</button>
+            <button type="button" class="tb-b" title="Inserir link" onclick="insLink()">&#128279;</button>
+            <button type="button" class="tb-b" title="Remover tags HTML" onclick="stripTags()">&#10006;f</button>
 
             <div class="tb-div"></div>
 
             <button type="button" class="tb-b var-b" title="Inserir variável" onclick="togVP()">&laquo;&raquo;</button>
             <button type="button" class="tb-b html-b" id="btnHTML" title="Editar HTML bruto" onclick="togHTML()">HTML</button>
+          </div>
 
-          </div><!-- /tb -->
-
-          <!-- Editor visual (textarea com fundo branco — funciona no sandbox) -->
           <textarea class="rte-area" id="rteArea"
             placeholder="Olá &lt;&lt;NOME&gt;&gt;, segue em anexo..."
             onkeydown="rteKey(event)"></textarea>
 
-          <!-- Textarea HTML bruto (oculto por padrão) -->
           <textarea class="rte-raw" id="corpoEmail"
             placeholder="Cole ou edite o HTML diretamente aqui..."></textarea>
 
@@ -421,19 +414,17 @@ select option { background:var(--surf); }
             <span class="rte-badge" id="rteBadge">Visual</span>
             <span class="rte-fhint">Selecione texto e clique nos botões para formatar</span>
           </div>
-        </div><!-- /rte-wrap -->
+        </div>
 
-        <!-- Picker de variáveis -->
         <div class="vp" id="varPicker" style="display:none">
           <div class="vp-ttl">Clique para inserir no cursor</div>
           <div class="vp-pills" id="vpPills">
             <span class="pill-empty">Selecione uma aba primeiro.</span>
           </div>
         </div>
-
-      </div><!-- /f corpo -->
-    </div><!-- /sb email -->
-  </div><!-- /sec email -->
+      </div>
+    </div>
+  </div>
 
   <!-- 4. Anexos Fixos -->
   <div class="sec">
@@ -500,31 +491,26 @@ select option { background:var(--surf); }
   </div>
   <div class="log" id="logBox"></div>
 
-</div><!-- /cnt -->
+</div>
 
-<!-- Status bar -->
 <div class="sbar">
   <div class="sdot" id="sdot"></div>
   <span class="stxt" id="stxt">Pronto. Configure os campos e clique em Salvar.</span>
 </div>
 
-<!-- Toast -->
 <div id="toast"></div>
 
 <script>
-// ── Estado ───────────────────────────────────────
 var htmlMode   = false;
 var colsAtivas = [];
 var logTimer   = null;
 
-// ── Init ─────────────────────────────────────────
 window.onload = function() {
   carregarAbas();
   carregarConfigs();
   iniciarLogsRealtime();
 };
 
-// ── Seções ───────────────────────────────────────
 function tog(hdr) {
   var b = hdr.nextElementSibling;
   var c = b.classList.contains('col');
@@ -532,7 +518,6 @@ function tog(hdr) {
   hdr.classList.toggle('open', c);
 }
 
-// ── Abas ─────────────────────────────────────────
 function carregarAbas() {
   google.script.run
     .withSuccessHandler(function(abas) {
@@ -562,7 +547,6 @@ function onAbaChange(aba) {
     .getColunasAba(aba);
 }
 
-// ── Configs ──────────────────────────────────────
 function carregarConfigs() {
   setSt('ld','Carregando configurações...');
   google.script.run
@@ -662,8 +646,6 @@ function setCorpo(v) {
   document.getElementById('corpoEmail').value = v||'';
 }
 
-// ── RTE — operações na textarea ───────────────────
-// Insere/envolve a seleção com uma tag HTML
 function wrapTag(tag) {
   var ta = activeTA();
   var s = ta.selectionStart, e = ta.selectionEnd;
@@ -707,7 +689,6 @@ function wrapDiv(align) {
 function wrapList(type) {
   var ta=activeTA(), s=ta.selectionStart, e=ta.selectionEnd;
   var sel=ta.value.substring(s,e)||'Item';
-  // divide em linhas e envolve em <li>
   var items=sel.split('\n').map(function(l){ return '<li>'+l+'</li>'; }).join('');
   var r='<'+type+'>'+items+'</'+type+'>';
   ta.value=ta.value.substring(0,s)+r+ta.value.substring(e); ta.focus();
@@ -733,15 +714,12 @@ function activeTA() {
   return document.getElementById(htmlMode?'corpoEmail':'rteArea');
 }
 
-// Atalhos de teclado no editor visual
 function rteKey(e) {
-  // Ctrl+B / I / U
   if (e.ctrlKey||e.metaKey) {
     if (e.key==='b'){ e.preventDefault(); wrapTag('b'); return; }
     if (e.key==='i'){ e.preventDefault(); wrapTag('i'); return; }
     if (e.key==='u'){ e.preventDefault(); wrapTag('u'); return; }
   }
-  // Enter → insere <br> automaticamente (só no modo visual)
   if (e.key==='Enter' && !htmlMode) {
     e.preventDefault();
     var ta = document.getElementById('rteArea');
@@ -752,7 +730,6 @@ function rteKey(e) {
   }
 }
 
-// Alterna modo visual / HTML
 function togHTML() {
   htmlMode=!htmlMode;
   var vis  =document.getElementById('rteArea');
@@ -772,7 +749,6 @@ function togHTML() {
   }
 }
 
-// Picker de variáveis
 function togVP() {
   var p=document.getElementById('varPicker');
   p.style.display=p.style.display==='none'?'block':'none';
@@ -801,7 +777,6 @@ function insVar(v) {
   document.getElementById('varPicker').style.display='none';
 }
 
-// ── UI Helpers ────────────────────────────────────
 function setBusy(on,w) {
   var sp=document.getElementById(w==='run'?'spRun':'spTest');
   var lb=document.getElementById(w==='run'?'lbRun':'lbTest');
