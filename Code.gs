@@ -598,9 +598,11 @@ var LIMITE_LOGS = 120;
  * @returns {Object} Resultado do processamento.
  */
 function processarLinhas(apenasUma) {
+  definirEstadoExecucao(true);
   var inicioExecucao = Date.now();
   var config = carregarConfiguracoes();
   var resultado = { enviados: 0, erros: 0, mensagens: [] };
+  try {
 
   // Validações básicas
   var errosConfig = [];
@@ -639,6 +641,8 @@ function processarLinhas(apenasUma) {
   var capacidadeLote = apenasUma ? 1 : calcularCapacidadeDoLote(limite, inicioExecucao);
   var enviadosAntes = contarLinhasEnviadas(dados);
   var pendentesAntes = contarLinhasPendentes(dados);
+  var enviadosAcumulados = enviadosAntes;
+  var pendentesAcumuladas = pendentesAntes;
   registrarLogRealtime({
     status: apenasUma ? 'Teste iniciado' : 'Execução iniciada',
     enviados: enviadosAntes,
@@ -650,6 +654,12 @@ function processarLinhas(apenasUma) {
   var processados = 0;
 
   for (var i = 1; i < dados.linhas.length; i++) {
+    // Regra de parada: ao encontrar coluna A vazia, encerra o processamento.
+    if (dados.linhas[i][0] === '' || dados.linhas[i][0] === null || dados.linhas[i][0] === undefined) {
+      resultado.mensagens.push('🛑 Coluna A vazia na linha ' + (i + 1) + '. Processamento encerrado.');
+      break;
+    }
+
     if (processados >= limite) {
       resultado.mensagens.push('Limite de ' + limite + ' envios atingido.');
       break;
@@ -712,16 +722,19 @@ function processarLinhas(apenasUma) {
 
       resultado.enviados++;
       processados++;
+      enviadosAcumulados++;
+      pendentesAcumuladas = Math.max(0, pendentesAcumuladas - 1);
       resultado.mensagens.push('✅ Linha ' + numLinha + ': Enviado para ' + destinatarios);
       registrarLogRealtime({
         linha: numLinha,
         destinatario: destinatarios,
-        enviados: contarLinhasEnviadas(dados),
-        restantes: contarLinhasPendentes(dados),
-        progresso: calcularProgresso(contarLinhasEnviadas(dados), dados.linhas.length - 1),
+        enviados: enviadosAcumulados,
+        restantes: pendentesAcumuladas,
+        progresso: calcularProgresso(enviadosAcumulados, dados.linhas.length - 1),
         status: 'E-mail enviado',
         tempoDecorridoMs: Date.now() - inicioExecucao
       });
+      SpreadsheetApp.flush();
 
       // Pausa para respeitar limites da API
       if (!apenasUma) {
@@ -738,10 +751,10 @@ function processarLinhas(apenasUma) {
       registrarLogRealtime({
         linha: numLinha,
         destinatario: destinatarioLog,
-        enviados: contarLinhasEnviadas(dados),
-        restantes: contarLinhasPendentes(dados),
+        enviados: enviadosAcumulados,
+        restantes: pendentesAcumuladas,
         erros: resultado.erros,
-        progresso: calcularProgresso(contarLinhasEnviadas(dados), dados.linhas.length - 1),
+        progresso: calcularProgresso(enviadosAcumulados, dados.linhas.length - 1),
         status: 'Erro na linha',
         erro: e.message,
         tempoDecorridoMs: Date.now() - inicioExecucao
@@ -783,6 +796,9 @@ function processarLinhas(apenasUma) {
     tempoDecorridoMs: Date.now() - inicioExecucao
   });
   return resultado;
+  } finally {
+    definirEstadoExecucao(false);
+  }
 }
 
 /**
@@ -911,9 +927,18 @@ function limparLogsRealtime() {
   return 'OK';
 }
 
+function definirEstadoExecucao(rodando) {
+  PropertiesService.getScriptProperties().setProperty('AUTOC_EXECUTANDO', rodando ? '1' : '0');
+}
+
+function obterEstadoExecucao() {
+  return PropertiesService.getScriptProperties().getProperty('AUTOC_EXECUTANDO') === '1';
+}
+
 function contarLinhasEnviadas(dados) {
   var total = 0;
   for (var i = 1; i < dados.linhas.length; i++) {
+    if (dados.linhas[i][0] === '' || dados.linhas[i][0] === null || dados.linhas[i][0] === undefined) break;
     var status = dados.linhas[i][dados.indiceEnviado];
     if (status && status.toString().toUpperCase() === 'SIM') total++;
   }
@@ -923,6 +948,7 @@ function contarLinhasEnviadas(dados) {
 function contarLinhasPendentes(dados) {
   var total = 0;
   for (var i = 1; i < dados.linhas.length; i++) {
+    if (dados.linhas[i][0] === '' || dados.linhas[i][0] === null || dados.linhas[i][0] === undefined) break;
     var linha = dados.linhas[i];
     var status = linha[dados.indiceEnviado];
     var linhaVazia = linha.slice(0, dados.cabecalhos.length - 1).every(function(v) { return v === '' || v === null || v === undefined; });

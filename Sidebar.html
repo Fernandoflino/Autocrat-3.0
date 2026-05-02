@@ -857,6 +857,13 @@ function iniciarLogsRealtime() {
 
 function atualizarLogsRealtime() {
   google.script.run
+    .withSuccessHandler(function(rodando){
+      if (rodando) setSt('ld','Processamento automático em execução...');
+    })
+    .withFailureHandler(function(){})
+    .obterEstadoExecucao();
+
+  google.script.run
     .withSuccessHandler(function(logs) {
       clearLog();
       (logs||[]).forEach(function(item) {
@@ -876,6 +883,7 @@ function atualizarLogsRealtime() {
         if (p.erro) partes.push('Erro: ' + p.erro);
         addLog('[' + ts + '] ' + partes.join(' | '), p.erro ? 'err' : 'inf');
       });
+      if (!(logs||[]).length) setSt('', 'Aguardando execução...');
     })
     .withFailureHandler(function(){})
     .obterLogsRealtime();
