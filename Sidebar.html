@@ -42,7 +42,7 @@ html, body {
 .cnt { padding: 12px 14px 80px; }
 
 /* Top buttons */
-.top-btns { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 7px; margin-bottom: 13px; }
+.top-btns { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; margin-bottom: 13px; }
 
 /* Buttons */
 button {
@@ -57,9 +57,11 @@ button:disabled { opacity: .4; cursor: not-allowed; }
 .b-save { background: var(--surf2); border: 1px solid var(--acc); color: var(--acc); }
 .b-run  { background: linear-gradient(135deg,#1db88a,var(--ok)); color:#fff; }
 .b-test { background: linear-gradient(135deg,#e6940a,var(--warn)); color:#fff; }
+.b-stop { background: linear-gradient(135deg,#d63d63,var(--err)); color:#fff; }
 .b-save:hover:not(:disabled) { filter: brightness(1.15); }
 .b-run:hover:not(:disabled)  { filter: brightness(1.1); }
 .b-test:hover:not(:disabled) { filter: brightness(1.1); }
+.b-stop:hover:not(:disabled) { filter: brightness(1.1); }
 
 /* Sections */
 .sec { background:var(--surf); border:1px solid var(--bord); border-radius:var(--r); margin-bottom:10px; overflow:hidden; }
@@ -262,6 +264,7 @@ select option { background:var(--surf); }
     <button class="b-test" id="btnTest" onclick="testar()">
       <span class="spin" id="spTest"></span><span id="lbTest">&#129514; Testar</span>
     </button>
+    <button class="b-stop" id="btnStop" onclick="pararExecucao()">&#9209;&#65039; Parar</button>
   </div>
 
   <!-- 1. Template & Dados -->
@@ -604,6 +607,23 @@ function executar() {
     .withSuccessHandler(function(r){ setBusy(false,'run'); showRes(r); })
     .withFailureHandler(function(e){ setBusy(false,'run'); setSt('err',e.message); addLog('&#10007; '+e.message,'err'); })
     .executarDoSidebar(false);
+}
+
+
+function pararExecucao() {
+  setSt('ld','Solicitando parada...');
+  google.script.run
+    .withSuccessHandler(function(){
+      setSt('ok','Parada solicitada. O processamento atual será encerrado em breve.');
+      addLog('⏹️ Solicitação de parada registrada.','inf');
+      toast('Parada solicitada com sucesso.','ok');
+    })
+    .withFailureHandler(function(e){
+      setSt('err','Erro ao solicitar parada: '+e.message);
+      addLog('❌ Erro ao solicitar parada: '+e.message,'err');
+      toast('Erro ao solicitar parada','err');
+    })
+    .solicitarParadaExecucao();
 }
 
 function testar() {
