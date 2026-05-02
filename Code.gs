@@ -662,18 +662,6 @@ function processarLinhas(apenasUma) {
         });
         break;
       }
-      if (devePararExecucao()) {
-        resultado.mensagens.push('⏹️ Execução interrompida por solicitação do usuário.');
-        registrarLogRealtime({
-          status: 'Parada solicitada pelo usuário',
-          enviados: enviadosAcumulados,
-          restantes: pendentesAcumuladas,
-          progresso: calcularProgresso(enviadosAcumulados, dados.linhas.length - 1),
-          finalizado: true,
-          tempoDecorridoMs: Date.now() - inicioExecucao
-        });
-        break;
-      }
 
       var linha = dados.linhas[i];
 

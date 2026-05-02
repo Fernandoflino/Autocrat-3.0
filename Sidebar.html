@@ -511,7 +511,7 @@ var logTimer   = null;
 window.onload = function() {
   carregarAbas();
   carregarConfigs();
-  iniciarLogsRealtime();
+  atualizarLogsRealtime();
 };
 
 function tog(hdr) {
@@ -603,6 +603,7 @@ function salvar() {
 function executar() {
   if (!confirm('Executar o processamento completo?\nLinhas com "SIM" serão ignoradas.')) return;
   setBusy(true,'run'); setSt('ld','Executando...');
+  iniciarLogsRealtime();
   google.script.run
     .withSuccessHandler(function(r){ setBusy(false,'run'); showRes(r); })
     .withFailureHandler(function(e){ setBusy(false,'run'); setSt('err',e.message); addLog('&#10007; '+e.message,'err'); })
@@ -617,6 +618,7 @@ function pararExecucao() {
       setSt('ok','Parada solicitada. O processamento atual será encerrado em breve.');
       addLog('⏹️ Solicitação de parada registrada.','inf');
       toast('Parada solicitada com sucesso.','ok');
+      setTimeout(function(){ atualizarLogsRealtime(); pararLogsRealtime(); }, 1200);
     })
     .withFailureHandler(function(e){
       setSt('err','Erro ao solicitar parada: '+e.message);
@@ -628,6 +630,7 @@ function pararExecucao() {
 
 function testar() {
   setBusy(true,'test'); setSt('ld','Testando 1 linha...');
+  iniciarLogsRealtime();
   google.script.run
     .withSuccessHandler(function(r){ setBusy(false,'test'); showRes(r); })
     .withFailureHandler(function(e){ setBusy(false,'test'); setSt('err',e.message); addLog('&#10007; '+e.message,'err'); })
@@ -797,6 +800,13 @@ function insVar(v) {
   document.getElementById('varPicker').style.display='none';
 }
 
+
+function uiEmExecucao() {
+  var runBtn = document.getElementById('btnRun');
+  var testBtn = document.getElementById('btnTest');
+  return (runBtn && runBtn.disabled) || (testBtn && testBtn.disabled);
+}
+
 function setBusy(on,w) {
   var sp=document.getElementById(w==='run'?'spRun':'spTest');
   var lb=document.getElementById(w==='run'?'lbRun':'lbTest');
@@ -842,18 +852,30 @@ function showRes(r) {
     addLog('— Enviados: '+r.enviados+' | Erros: '+r.erros+' —','inf');
   if (r.erros>0){ setSt('err','Concluído com erros.'); toast('&#9888; '+r.enviados+' enviado(s), '+r.erros+' erro(s)','err'); }
   else          { setSt('ok','Concluído! '+r.enviados+' enviado(s).'); toast('&#10003; '+r.enviados+' enviado(s)!','ok'); }
+  pararLogsRealtime();
 }
 
+
 function iniciarLogsRealtime() {
-  if (logTimer) clearInterval(logTimer);
+  if (logTimer) return;
   atualizarLogsRealtime();
   logTimer = setInterval(atualizarLogsRealtime, 3000);
+}
+
+function pararLogsRealtime() {
+  if (!logTimer) return;
+  clearInterval(logTimer);
+  logTimer = null;
 }
 
 function atualizarLogsRealtime() {
   google.script.run
     .withSuccessHandler(function(rodando){
-      if (rodando) setSt('ld','Processamento automático em execução...');
+      if (rodando) {
+        setSt('ld','Processamento automático em execução...');
+      } else if (!uiEmExecucao()) {
+        pararLogsRealtime();
+      }
     })
     .withFailureHandler(function(){})
     .obterEstadoExecucao();
