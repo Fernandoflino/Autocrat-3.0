@@ -570,6 +570,7 @@ var LIMITE_LOGS = 120;
  */
 function processarLinhas(apenasUma) {
   definirEstadoExecucao(true);
+  limparSolicitacaoParada();
   var inicioExecucao = Date.now();
   var config = carregarConfiguracoes();
   var resultado = { enviados: 0, erros: 0, mensagens: [] };
@@ -642,6 +643,18 @@ function processarLinhas(apenasUma) {
       }
       if (Date.now() - inicioExecucao >= TEMPO_MAXIMO_EXECUCAO) {
         resultado.mensagens.push('Tempo seguro de execução atingido.');
+        break;
+      }
+      if (devePararExecucao()) {
+        resultado.mensagens.push('⏹️ Execução interrompida por solicitação do usuário.');
+        registrarLogRealtime({
+          status: 'Parada solicitada pelo usuário',
+          enviados: enviadosAcumulados,
+          restantes: pendentesAcumuladas,
+          progresso: calcularProgresso(enviadosAcumulados, dados.linhas.length - 1),
+          finalizado: true,
+          tempoDecorridoMs: Date.now() - inicioExecucao
+        });
         break;
       }
 
@@ -902,6 +915,21 @@ function definirEstadoExecucao(rodando) {
 function obterEstadoExecucao() {
   return PropertiesService.getScriptProperties().getProperty('AUTOC_EXECUTANDO') === '1';
 }
+
+function solicitarParadaExecucao() {
+  PropertiesService.getScriptProperties().setProperty('AUTOC_PARAR', '1');
+  registrarLogRealtime({ status: 'Parada solicitada via painel', finalizado: true });
+  return 'OK';
+}
+
+function devePararExecucao() {
+  return PropertiesService.getScriptProperties().getProperty('AUTOC_PARAR') === '1';
+}
+
+function limparSolicitacaoParada() {
+  PropertiesService.getScriptProperties().deleteProperty('AUTOC_PARAR');
+}
+
 
 function contarLinhasEnviadas(dados) {
   var total = 0;
