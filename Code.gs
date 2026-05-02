@@ -625,16 +625,19 @@ function processarLinhas(apenasUma) {
     });
 
     var processados = 0;
+    var motivoParada = "";
 
     for (var i = 1; i < dados.linhas.length; i++) {
       // Regra de parada: coluna A vazia encerra processamento
       if (dados.linhas[i][0] === '' || dados.linhas[i][0] === null || dados.linhas[i][0] === undefined) {
         resultado.mensagens.push('🛑 Coluna A vazia na linha ' + (i + 1) + '. Processamento encerrado.');
+        motivoParada = 'coluna_a_vazia';
         break;
       }
 
       if (processados >= limite) {
         resultado.mensagens.push('Limite de ' + limite + ' envios atingido.');
+        motivoParada = 'limite_atingido';
         break;
       }
       if (processados >= capacidadeLote) {
@@ -643,6 +646,20 @@ function processarLinhas(apenasUma) {
       }
       if (Date.now() - inicioExecucao >= TEMPO_MAXIMO_EXECUCAO) {
         resultado.mensagens.push('Tempo seguro de execução atingido.');
+        motivoParada = 'tempo_atingido';
+        break;
+      }
+      if (devePararExecucao()) {
+        resultado.mensagens.push('⏹️ Execução interrompida por solicitação do usuário.');
+        motivoParada = 'parada_solicitada';
+        registrarLogRealtime({
+          status: 'Parada solicitada pelo usuário',
+          enviados: enviadosAcumulados,
+          restantes: pendentesAcumuladas,
+          progresso: calcularProgresso(enviadosAcumulados, dados.linhas.length - 1),
+          finalizado: true,
+          tempoDecorridoMs: Date.now() - inicioExecucao
+        });
         break;
       }
       if (devePararExecucao()) {
@@ -755,22 +772,30 @@ function processarLinhas(apenasUma) {
     Logger.log('Processamento concluído. Enviados: ' + resultado.enviados + ', Erros: ' + resultado.erros);
 
     var haPendencias = aindaExistemLinhasPendentes(config.nomeAba);
-    if (!apenasUma && haPendencias) {
+    var podeAgendarContinuacao = !apenasUma && haPendencias && !motivoParada;
+
+    if (podeAgendarContinuacao) {
       agendarProximaExecucao();
       resultado.mensagens.push('⏭️ Linhas pendentes detectadas. Continuação agendada automaticamente.');
     } else {
       removerTriggersExistentes();
-      if (!apenasUma) resultado.mensagens.push('🏁 Processamento finalizado. Nenhuma pendência restante.');
+      if (!apenasUma && haPendencias && motivoParada) {
+        resultado.mensagens.push('🧹 Acionadores automáticos removidos após parada: ' + motivoParada + '.');
+      }
+      if (!apenasUma && !haPendencias) {
+        resultado.mensagens.push('🏁 Processamento finalizado. Nenhuma pendência restante.');
+      }
     }
 
     registrarLogRealtime({
-      status: haPendencias && !apenasUma ? 'Retomada automática agendada' : 'Processamento finalizado',
+      status: podeAgendarContinuacao ? 'Retomada automática agendada' : 'Processamento finalizado sem agendamento',
       enviados: contarLinhasEnviadas(dados),
       restantes: contarLinhasPendentes(dados),
       erros: resultado.erros,
       progresso: calcularProgresso(contarLinhasEnviadas(dados), dados.linhas.length - 1),
-      triggerCriado: haPendencias && !apenasUma,
-      finalizado: !haPendencias || apenasUma,
+      triggerCriado: podeAgendarContinuacao,
+      finalizado: !podeAgendarContinuacao,
+      motivoParada: motivoParada || '',
       tempoDecorridoMs: Date.now() - inicioExecucao
     });
 
