@@ -849,10 +849,27 @@ function showRes(r) {
   });
   if (r.enviados>0||r.erros>0)
     addLog('— Enviados: '+r.enviados+' | Erros: '+r.erros+' —','inf');
-  if (r.erros>0){ setSt('err','Concluído com erros.'); toast('&#9888; '+r.enviados+' enviado(s), '+r.erros+' erro(s)','err'); }
-  else          { setSt('ok','Concluído! '+r.enviados+' enviado(s).'); toast('&#10003; '+r.enviados+' enviado(s)!','ok'); }
-  pararLogsRealtime();
+
+  if (r.triggerCriado) {
+    // Trigger agendado: lote atual terminou mas haverá retomada automática em ~2 min.
+    // Botões voltam ao normal; polling continua para a UI acompanhar a retomada.
+    setBusy(false, 'run');
+    setBusy(false, 'test');
+    setSt('ld', '⏳ Pausado. Retomada automática em ~2 min...');
+    toast('⏱️ Pausado. Continuação automática em ~2 min.', 'ok');
+    // Reinicia o polling com intervalo maior (5 s) para não sobrecarregar o console durante a espera
+    pararLogsRealtime();
+    logTimer = setInterval(atualizarLogsRealtime, 5000);
+  } else {
+    // Encerramento definitivo: para tudo
+    setBusy(false, 'run');
+    setBusy(false, 'test');
+    if (r.erros>0){ setSt('err','Concluído com erros.'); toast('&#9888; '+r.enviados+' enviado(s), '+r.erros+' erro(s)','err'); }
+    else          { setSt('ok','Concluído! '+r.enviados+' enviado(s).'); toast('&#10003; '+r.enviados+' enviado(s)!','ok'); }
+    pararLogsRealtime();
+  }
 }
+
 
 
 function iniciarLogsRealtime() {
@@ -879,7 +896,8 @@ function atualizarLogsRealtime() {
       if (rodando) {
         setSt('ld', 'Processamento em execução...');
       } else if (triggerPendente) {
-        setSt('ld', '⏳ Aguardando próxima execução automática (~1 min)...');
+        setSt('ld', '⏳ Aguardando próxima execução automática (~2 min)...');
+
       }
 
       // --- Renderizar logs ---

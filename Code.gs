@@ -562,7 +562,7 @@ function enviarEmail(destinatarios, cc, bcc, assunto, corpo, pdfBlob, anexosFixo
 var TEMPO_MAXIMO_EXECUCAO = 4.5 * 60 * 1000; // 4.5 min — margem segura antes do timeout de 6 min
 var PAUSA_ENTRE_EMAILS = 5500;
 var MAX_EMAILS_POR_LOTE = 100;
-var TEMPO_ENTRE_REEXECUCOES = 1 * 60 * 1000; // 1 min de pausa entre reexecuções
+var TEMPO_ENTRE_REEXECUCOES = 2 * 60 * 1000; // 2 min de pausa — garante que o timeout anterior expirou
 var LIMITE_LOGS = 120;
 
 // Motivos de parada que indicam encerramento definitivo (não reagendar)
@@ -811,6 +811,7 @@ function processarLinhas(apenasUma) {
       tempoDecorridoMs: Date.now() - inicioExecucao
     });
 
+    resultado.triggerCriado = triggerCriado;
     return resultado;
 
   } finally {
