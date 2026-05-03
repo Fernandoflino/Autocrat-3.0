@@ -869,40 +869,56 @@ function pararLogsRealtime() {
 
 function atualizarLogsRealtime() {
   google.script.run
-    .withSuccessHandler(function(rodando){
-      if (rodando) {
-        setSt('ld','Processamento automático em execução...');
-      } else if (!uiEmExecucao()) {
-        pararLogsRealtime();
-      }
-    })
-    .withFailureHandler(function(){})
-    .obterEstadoExecucao();
+    .withSuccessHandler(function(dados) {
+      // dados = { rodando, triggerPendente, logs }
+      var rodando        = dados.rodando        || false;
+      var triggerPendente = dados.triggerPendente || false;
+      var logs           = dados.logs           || [];
 
-  google.script.run
-    .withSuccessHandler(function(logs) {
+      // --- Atualizar status visual ---
+      if (rodando) {
+        setSt('ld', 'Processamento em execução...');
+      } else if (triggerPendente) {
+        setSt('ld', '⏳ Aguardando próxima execução automática (~1 min)...');
+      }
+
+      // --- Renderizar logs ---
       clearLog();
-      (logs||[]).forEach(function(item) {
-        var p = item.payload || {};
+      var ultimaFinalizado = false;
+      logs.forEach(function(item) {
+        var p  = item.payload || {};
         var ts = item.timestamp ? new Date(item.timestamp).toLocaleTimeString() : '--:--:--';
         var partes = [];
-        if (p.status) partes.push('Status: ' + p.status);
-        if (p.linha) partes.push('Linha: ' + p.linha);
-        if (p.destinatario) partes.push('Destinatário: ' + p.destinatario);
-        if (p.enviados != null) partes.push('Enviados: ' + p.enviados);
-        if (p.restantes != null) partes.push('Restantes: ' + p.restantes);
-        if (p.erros != null) partes.push('Erros: ' + p.erros);
-        if (p.progresso != null) partes.push('Progresso: ' + p.progresso + '%');
+        if (p.status)           partes.push('Status: '       + p.status);
+        if (p.linha)            partes.push('Linha: '        + p.linha);
+        if (p.destinatario)     partes.push('Destinatário: ' + p.destinatario);
+        if (p.enviados  != null) partes.push('Enviados: '    + p.enviados);
+        if (p.restantes != null) partes.push('Restantes: '   + p.restantes);
+        if (p.erros     != null) partes.push('Erros: '       + p.erros);
+        if (p.progresso != null) partes.push('Progresso: '   + p.progresso + '%');
         if (p.tempoDecorridoMs != null) partes.push('Tempo: ' + Math.round(p.tempoDecorridoMs / 1000) + 's');
-        if (p.triggerCriado) partes.push('Trigger criado');
-        if (p.finalizado) partes.push('Finalizado');
-        if (p.erro) partes.push('Erro: ' + p.erro);
+        if (p.triggerCriado)    partes.push('⏱️ Trigger de continuação criado');
+        if (p.finalizado)       partes.push('✔ Finalizado');
+        if (p.erro)             partes.push('Erro: '         + p.erro);
         addLog('[' + ts + '] ' + partes.join(' | '), p.erro ? 'err' : 'inf');
+        if (p.finalizado) ultimaFinalizado = true;
       });
-      if (!(logs||[]).length) setSt('', 'Aguardando execução...');
+
+      if (!logs.length) setSt('', 'Aguardando execução...');
+
+      // --- Decidir se para o polling ---
+      // Para apenas quando: marcado como finalizado E não há script rodando E não há trigger agendado
+      if (ultimaFinalizado && !rodando && !triggerPendente && !uiEmExecucao()) {
+        pararLogsRealtime();
+        setBusy(false, 'run');
+        setBusy(false, 'test');
+      }
     })
-    .withFailureHandler(function(){})
-    .obterLogsRealtime();
+    .withFailureHandler(function(e) {
+      // Em caso de falha, não para o polling automaticamente — tenta novamente no próximo ciclo
+      addLog('⚠️ Falha ao obter status: ' + (e && e.message || 'erro desconhecido'), 'err');
+    })
+    .obterDadosStatus();
 }
 
 function limparLogsRealtime() {

@@ -559,11 +559,14 @@ function enviarEmail(destinatarios, cc, bcc, assunto, corpo, pdfBlob, anexosFixo
 // ─────────────────────────────────────────────
 
 // Constantes centralizadas
-var TEMPO_MAXIMO_EXECUCAO = 5 * 60 * 1000;
+var TEMPO_MAXIMO_EXECUCAO = 4.5 * 60 * 1000; // 4.5 min — margem segura antes do timeout de 6 min
 var PAUSA_ENTRE_EMAILS = 5500;
 var MAX_EMAILS_POR_LOTE = 100;
-var TEMPO_ENTRE_REEXECUCOES = 1 * 60 * 1000;
+var TEMPO_ENTRE_REEXECUCOES = 1 * 60 * 1000; // 1 min de pausa entre reexecuções
 var LIMITE_LOGS = 120;
+
+// Motivos de parada que indicam encerramento definitivo (não reagendar)
+var PARADAS_DEFINITIVAS = ['coluna_a_vazia', 'limite_atingido', 'parada_solicitada', 'sem_pendencias', 'erro_fatal'];
 
 /**
  * Processa linhas pendentes.
@@ -761,25 +764,49 @@ function processarLinhas(apenasUma) {
 
     var haPendencias = aindaExistemLinhasPendentes(config.nomeAba);
 
-    removerTriggersExistentes();
-    if (!apenasUma && haPendencias) {
-      resultado.mensagens.push('⏸️ Existem linhas pendentes. Execute novamente manualmente quando quiser continuar.');
-      if (motivoParada) {
-        resultado.mensagens.push('🧹 Acionadores automáticos removidos após parada: ' + motivoParada + '.');
+    // ── Decisão: reagendar via trigger ou encerrar definitivamente ──
+    var triggerCriado = false;
+
+    if (apenasUma) {
+      // Modo teste: sempre encerrar, nunca reagendar
+      encerrarProcessosETriggers();
+      resultado.mensagens.push(haPendencias
+        ? '🧪 Teste concluído. Ainda há linhas pendentes.'
+        : '🧪 Teste concluído. Nenhuma pendência restante.');
+
+    } else if (motivoParada === 'tempo_atingido' && haPendencias) {
+      // Pausou por tempo — ainda há dados → criar trigger para continuar
+      agendarProximaExecucao();
+      triggerCriado = true;
+      resultado.mensagens.push('⏱️ Tempo limite atingido. Processamento pausado e será retomado automaticamente em ~1 minuto.');
+
+    } else if (PARADAS_DEFINITIVAS.indexOf(motivoParada) !== -1 || !haPendencias) {
+      // Parada definitiva: limpar TUDO (triggers, flags, estado)
+      encerrarProcessosETriggers();
+      if (!haPendencias) {
+        resultado.mensagens.push('🏁 Processamento finalizado. Todas as linhas foram processadas.');
+      } else if (motivoParada === 'coluna_a_vazia') {
+        resultado.mensagens.push('🛑 Encerrado: linha em branco encontrada na coluna A.');
+      } else if (motivoParada === 'limite_atingido') {
+        resultado.mensagens.push('🔢 Encerrado: limite de envios atingido.');
+      } else if (motivoParada === 'parada_solicitada') {
+        resultado.mensagens.push('⏹️ Encerrado: parada solicitada pelo usuário.');
       }
-    }
-    if (!apenasUma && !haPendencias) {
-      resultado.mensagens.push('🏁 Processamento finalizado. Nenhuma pendência restante.');
+
+    } else {
+      // Fallback: nenhuma pendência ou situação não mapeada → encerrar
+      encerrarProcessosETriggers();
+      resultado.mensagens.push('🏁 Processamento finalizado.');
     }
 
     registrarLogRealtime({
-      status: haPendencias ? 'Processamento pausado sem reexecução automática' : 'Processamento finalizado',
+      status: triggerCriado ? 'Aguardando trigger de continuação (~1 min)' : 'Processamento encerrado',
       enviados: contarLinhasEnviadas(dados),
       restantes: contarLinhasPendentes(dados),
       erros: resultado.erros,
       progresso: calcularProgresso(contarLinhasEnviadas(dados), dados.linhas.length - 1),
-      triggerCriado: false,
-      finalizado: true,
+      triggerCriado: triggerCriado,
+      finalizado: !triggerCriado, // só marca finalizado quando NÃO há trigger agendado
       motivoParada: motivoParada || '',
       tempoDecorridoMs: Date.now() - inicioExecucao
     });
@@ -787,7 +814,9 @@ function processarLinhas(apenasUma) {
     return resultado;
 
   } finally {
-    encerrarProcessosETriggers();
+    // O finally apenas garante que AUTOC_EXECUTANDO seja desmarcado.
+    // NÃO chama encerrarProcessosETriggers() para não deletar trigger recém-criado.
+    definirEstadoExecucao(false);
   }
 }
 
@@ -855,15 +884,24 @@ function calcularCapacidadeDoLote(limiteConfigurado, inicioExecucao) {
 }
 
 /**
- * Agenda próxima execução automática.
+ * Agenda próxima execução automática — SOMENTE se ainda houver linhas pendentes.
+ * Sempre remove triggers antigos antes de criar um novo (evita acúmulo).
  */
 function agendarProximaExecucao() {
   removerTriggersExistentes();
+  var config = carregarConfiguracoes();
+  if (config.nomeAba && !aindaExistemLinhasPendentes(config.nomeAba)) {
+    // Sem pendências: não cria trigger, encerra tudo
+    Logger.log('agendarProximaExecucao: sem pendências, trigger não criado.');
+    encerrarProcessosETriggers();
+    return;
+  }
   ScriptApp.newTrigger('executarProcessamentoAutomatico')
     .timeBased()
     .after(TEMPO_ENTRE_REEXECUCOES)
     .create();
-  registrarLogRealtime({ status: 'Trigger de continuação criado', triggerCriado: true });
+  Logger.log('Trigger de continuação criado. Será executado em ~1 minuto.');
+  registrarLogRealtime({ status: 'Trigger de continuação criado — retomada em ~1 min', triggerCriado: true });
 }
 
 /**
@@ -916,12 +954,38 @@ function limparLogsRealtime() {
 }
 
 /**
- * Encerra estado de execução, solicitação de parada e acionadores automáticos.
+ * Retorna estado de execução E logs em UMA única chamada.
+ * Reduz o número de execuções registradas no console do Apps Script à metade.
+ * @returns {{ rodando: boolean, triggerPendente: boolean, logs: Array }}
+ */
+function obterDadosStatus() {
+  var props = PropertiesService.getScriptProperties();
+  var rodando = props.getProperty('AUTOC_EXECUTANDO') === '1';
+  var logs    = JSON.parse(props.getProperty('AUTOC_LOGS') || '[]');
+
+  // Verifica se existe trigger de continuação agendado
+  var triggers = ScriptApp.getProjectTriggers();
+  var triggerPendente = false;
+  for (var i = 0; i < triggers.length; i++) {
+    if (triggers[i].getHandlerFunction() === 'executarProcessamentoAutomatico') {
+      triggerPendente = true;
+      break;
+    }
+  }
+
+  return { rodando: rodando, triggerPendente: triggerPendente, logs: logs };
+}
+
+/**
+ * Encerramento definitivo: remove triggers, limpa flags e estado de execução.
+ * Chamado SOMENTE em paradas definitivas (coluna vazia, limite, parada manual, fim dos dados).
+ * NÃO é chamado no finally de processarLinhas quando um trigger de continuação foi criado.
  */
 function encerrarProcessosETriggers() {
-  try { removerTriggersExistentes(); } catch (e) {}
-  try { limparSolicitacaoParada(); } catch (e) {}
-  try { definirEstadoExecucao(false); } catch (e) {}
+  try { removerTriggersExistentes(); }   catch (e) { Logger.log('encerrar: erro ao remover triggers: ' + e.message); }
+  try { limparSolicitacaoParada(); }      catch (e) { Logger.log('encerrar: erro ao limpar parada: '   + e.message); }
+  try { definirEstadoExecucao(false); }  catch (e) { Logger.log('encerrar: erro ao definir estado: '  + e.message); }
+  Logger.log('Todos os processos encerrados (triggers + flags limpos).');
 }
 
 /**
@@ -937,7 +1001,9 @@ function obterEstadoExecucao() {
 
 function solicitarParadaExecucao() {
   PropertiesService.getScriptProperties().setProperty('AUTOC_PARAR', '1');
-  registrarLogRealtime({ status: 'Parada solicitada via painel', finalizado: true });
+  // Registra a SOLICITAÇÃO, mas NÃO marca finalizado:true ainda.
+  // O processarLinhas irá registrar finalizado:true quando a parada for efetivada.
+  registrarLogRealtime({ status: 'Parada solicitada via painel — aguardando confirmação...' });
   return 'OK';
 }
 
