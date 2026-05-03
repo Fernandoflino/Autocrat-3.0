@@ -593,7 +593,7 @@ function processarLinhas(apenasUma) {
     var templateId = extrairIdDrive(config.templateId);
     var pastaId = extrairIdDrive(config.pastaId);
     var limite = parseInt(config.limite) || 100;
-    limite = Math.min(limite, MAX_EMAILS_POR_LOTE);
+    limite = Math.min(limite, MAX_EMAILS_POR_LOTE); // O limite é o teto de envios por execução
 
     var nomeArquivoPadrao = config.nomeArquivo || 'Documento_<<linha>>';
     var destinatariosPadrao = config.destinatarios;
@@ -613,9 +613,14 @@ function processarLinhas(apenasUma) {
 
     var dados = lerDadosPlanilha(config.nomeAba);
     var mapeamento = carregarMapeamento();
-    var capacidadeLote = apenasUma ? 1 : calcularCapacidadeDoLote(limite, inicioExecucao);
+    var props = PropertiesService.getScriptProperties();
+    var processadosSessao = apenasUma ? 0 : parseInt(props.getProperty('AUTOC_PROCESSADOS_SESSAO') || '0', 10);
+    var limiteRestante = Math.max(0, limite - processadosSessao);
+
     var enviadosAntes = contarLinhasEnviadas(dados);
     var pendentesAntes = contarLinhasPendentes(dados);
+    // capacidadeLote controla quantos processar neste lote (baseado no tempo disponível e limite restante na sessão)
+    var capacidadeLote = apenasUma ? 1 : Math.min(limiteRestante, calcularCapacidadeDoLote(limite, inicioExecucao));
     var enviadosAcumulados = enviadosAntes;
     var pendentesAcumuladas = pendentesAntes;
 
@@ -631,15 +636,27 @@ function processarLinhas(apenasUma) {
     var motivoParada = "";
 
     for (var i = 1; i < dados.linhas.length; i++) {
-      // Regra de parada: coluna A vazia encerra processamento
-      if (dados.linhas[i][0] === '' || dados.linhas[i][0] === null || dados.linhas[i][0] === undefined) {
+      var linha = dados.linhas[i];
+
+      // ── 1) Regra de parada: coluna A vazia — encerra loop imediatamente ──
+      if (linha[0] === '' || linha[0] === null || linha[0] === undefined) {
         resultado.mensagens.push('🛑 Coluna A vazia na linha ' + (i + 1) + '. Processamento encerrado.');
         motivoParada = 'coluna_a_vazia';
         break;
       }
 
-      if (processados >= limite) {
-        resultado.mensagens.push('Limite de ' + limite + ' envios atingido.');
+      // ── 2) Skip em memória (rápido, sem I/O): já enviado, erro anterior ou linha vazia ──
+      //    Só incrementa 'processados' quando um e-mail for realmente enviado (linha ~718).
+      var statusEnviado = linha[dados.indiceEnviado] ? linha[dados.indiceEnviado].toString() : '';
+      if (statusEnviado.toUpperCase() === 'SIM') continue;
+      if (statusEnviado.toUpperCase().indexOf('ERRO') === 0) continue; // pula erros anteriores sem retentar
+      var linhaVazia = linha.slice(0, dados.cabecalhos.length - 1).every(function(v) { return v === '' || v === null || v === undefined; });
+      if (linhaVazia) continue;
+
+      // ── 3) Verificações de parada (limite, tempo, PropertiesService) ──
+      //    Só chegamos aqui se a linha precisa ser processada.
+      if ((processadosSessao + processados) >= limite) {
+        resultado.mensagens.push('Limite de ' + limite + ' envios na sessão atingido.');
         motivoParada = 'limite_atingido';
         break;
       }
@@ -665,15 +682,6 @@ function processarLinhas(apenasUma) {
         });
         break;
       }
-
-      var linha = dados.linhas[i];
-
-      if (linha[dados.indiceEnviado] && linha[dados.indiceEnviado].toString().toUpperCase() === 'SIM') {
-        continue;
-      }
-
-      var linhaVazia = linha.slice(0, dados.cabecalhos.length - 1).every(function(v) { return v === '' || v === null || v === undefined; });
-      if (linhaVazia) continue;
 
       var numLinha = i + 1;
       Logger.log('Processando linha ' + numLinha + '...');
@@ -707,6 +715,9 @@ function processarLinhas(apenasUma) {
 
         resultado.enviados++;
         processados++;
+        if (!apenasUma) {
+          props.setProperty('AUTOC_PROCESSADOS_SESSAO', (processadosSessao + processados).toString());
+        }
         enviadosAcumulados++;
         pendentesAcumuladas = Math.max(0, pendentesAcumuladas - 1);
 
@@ -825,6 +836,7 @@ function processarLinhas(apenasUma) {
  * Executa processamento completo.
  */
 function executarProcessamento() {
+  iniciarNovaSessao();
   var ui = SpreadsheetApp.getUi();
   try {
     var resultado = processarLinhas(false);
@@ -869,6 +881,7 @@ function testarUmaLinha() {
  */
 function executarDoSidebar(apenasUma) {
   try {
+    if (!apenasUma) iniciarNovaSessao();
     return processarLinhas(apenasUma === true);
   } catch (e) {
     return { enviados: 0, erros: 1, mensagens: ['❌ ' + e.message] };
@@ -986,6 +999,7 @@ function encerrarProcessosETriggers() {
   try { removerTriggersExistentes(); }   catch (e) { Logger.log('encerrar: erro ao remover triggers: ' + e.message); }
   try { limparSolicitacaoParada(); }      catch (e) { Logger.log('encerrar: erro ao limpar parada: '   + e.message); }
   try { definirEstadoExecucao(false); }  catch (e) { Logger.log('encerrar: erro ao definir estado: '  + e.message); }
+  try { PropertiesService.getScriptProperties().deleteProperty('AUTOC_PROCESSADOS_SESSAO'); } catch (e) {}
   Logger.log('Todos os processos encerrados (triggers + flags limpos).');
 }
 
@@ -1016,6 +1030,10 @@ function limparSolicitacaoParada() {
   PropertiesService.getScriptProperties().deleteProperty('AUTOC_PARAR');
 }
 
+function iniciarNovaSessao() {
+  PropertiesService.getScriptProperties().deleteProperty('AUTOC_PROCESSADOS_SESSAO');
+}
+
 
 function contarLinhasEnviadas(dados) {
   var total = 0;
@@ -1032,9 +1050,10 @@ function contarLinhasPendentes(dados) {
   for (var i = 1; i < dados.linhas.length; i++) {
     if (dados.linhas[i][0] === '' || dados.linhas[i][0] === null || dados.linhas[i][0] === undefined) break;
     var linha = dados.linhas[i];
-    var status = linha[dados.indiceEnviado];
+    var statusStr = linha[dados.indiceEnviado] ? linha[dados.indiceEnviado].toString().toUpperCase() : '';
     var linhaVazia = linha.slice(0, dados.cabecalhos.length - 1).every(function(v) { return v === '' || v === null || v === undefined; });
-    if (!linhaVazia && (!status || status.toString().toUpperCase() !== 'SIM')) total++;
+    // Pendente = não vazia, não enviada (SIM) e não com erro anterior (ERRO...)
+    if (!linhaVazia && statusStr !== 'SIM' && statusStr.indexOf('ERRO') !== 0) total++;
   }
   return total;
 }
