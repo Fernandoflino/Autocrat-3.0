@@ -449,9 +449,9 @@ select option { background:var(--surf); }
         <input type="text" id="anexoFixo3" placeholder="https://drive.google.com/file/d/... ou ID">
       </div>
       <div class="f">
-        <label>Anexo por Linha <span class="hin">(opcional, aceita variável)</span></label>
-        <input type="text" id="anexoPorLinha" placeholder="<<link>> ou ID/link direto">
-        <div class="hint">Ex.: <code>&lt;&lt;link&gt;&gt;</code>. Cada linha pode anexar um arquivo diferente do Drive.</div>
+        <label>Anexo por Linha <span class="hin">(opcional, aceita variáveis, separadas por vírgula)</span></label>
+        <input type="text" id="anexoPorLinha" placeholder="<<Link_HTML>>, <<Link_XLSX>> ou ID/link direto">
+        <div class="hint">Separe múltiplos arquivos por vírgula: <code>&lt;&lt;Link1&gt;&gt;, &lt;&lt;Link2&gt;&gt;</code>. Suporta <b>.html</b>, <b>.xlsx</b> e qualquer formato — o arquivo original é anexado sem conversão.</div>
       </div>
     </div>
   </div>

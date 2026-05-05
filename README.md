@@ -78,7 +78,7 @@ As variáveis funcionam **em qualquer lugar** do documento: corpo, cabeçalho, r
 | Assunto | Assunto do e-mail | ✅ |
 | Corpo do E-mail | HTML do e-mail | ✅ |
 | Anexo Fixo | Link de um arquivo no Drive | ❌ |
-| Anexo por Linha | Variável/coluna com link do Drive por registro | ✅ |
+| Anexo por Linha | Variável(is)/coluna(s) com link(s) do Drive por registro — separe múltiplos por vírgula | ✅ |
 | Limite | Máx. de linhas por execução | ❌ |
 
 ---

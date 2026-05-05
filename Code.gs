@@ -264,6 +264,56 @@ function extrairIdDrive(linkOuId) {
   return linkOuId;
 }
 
+/**
+ * Obtém o Blob de um arquivo do Drive preservando o formato original.
+ * Para arquivos nativos do Google (Sheets, Docs, etc.), faz exportação
+ * forçada no formato desejado via UrlFetchApp em vez de getBlob().
+ * @param {DriveApp.File} arquivo - Objeto de arquivo do Drive.
+ * @returns {Blob} Blob pronto para ser anexado ao e-mail.
+ */
+function obterBlobOriginal(arquivo) {
+  var mimeType = arquivo.getMimeType();
+  var nome     = arquivo.getName();
+  var token    = ScriptApp.getOAuthToken();
+  var id       = arquivo.getId();
+
+  // Mapa: MIME type nativo do Google → URL de exportação + extensão + MIME destino
+  var exportMap = {
+    'application/vnd.google-apps.spreadsheet': {
+      url:  'https://docs.google.com/spreadsheets/d/' + id + '/export?format=xlsx',
+      ext:  '.xlsx',
+      mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    },
+    'application/vnd.google-apps.document': {
+      url:  'https://docs.google.com/document/d/' + id + '/export?format=docx',
+      ext:  '.docx',
+      mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+    },
+    'application/vnd.google-apps.presentation': {
+      url:  'https://docs.google.com/presentation/d/' + id + '/export/pptx',
+      ext:  '.pptx',
+      mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+    }
+  };
+
+  if (exportMap[mimeType]) {
+    var cfg      = exportMap[mimeType];
+    var response = UrlFetchApp.fetch(cfg.url, {
+      headers: { Authorization: 'Bearer ' + token },
+      muteHttpExceptions: true
+    });
+    if (response.getResponseCode() !== 200) {
+      throw new Error('Falha ao exportar arquivo nativo do Google (código ' + response.getResponseCode() + '): ' + nome);
+    }
+    var nomeFinal = nome.endsWith(cfg.ext) ? nome : nome + cfg.ext;
+    return response.getBlob().setName(nomeFinal).setContentType(cfg.mime);
+  }
+
+  // Arquivo já está no formato final (ex: .xlsx, .html, .pdf enviado via upload)
+  // getBlob() preserva o MIME type original corretamente.
+  return arquivo.getBlob();
+}
+
 
 // ─────────────────────────────────────────────
 // 5. LEITURA DA PLANILHA E MAPEAMENTO
@@ -493,6 +543,7 @@ function normalizarEmails(str) {
 
 /**
  * Envia e-mail com anexos.
+ * @returns {Array} Lista de avisos sobre anexos que falharam (não bloqueia o envio).
  */
 function enviarEmail(destinatarios, cc, bcc, assunto, corpo, pdfBlob, anexosFixosLinks, anexoPorLinhaLink, nomeRemetente) {
   var para = normalizarEmails(destinatarios);
@@ -500,27 +551,43 @@ function enviarEmail(destinatarios, cc, bcc, assunto, corpo, pdfBlob, anexosFixo
 
   var anexos = [pdfBlob];
 
+  // Anexos fixos (iguais para todos os envios)
+  var avisosAnexo = [];
   (anexosFixosLinks || []).forEach(function(link) {
     if (!link || link.trim() === '') return;
     try {
       var anexoId   = extrairIdDrive(link);
       var anexoFile = DriveApp.getFileById(anexoId);
-      anexos.push(anexoFile.getBlob());
-      Logger.log('Anexo fixo adicionado: ' + anexoFile.getName());
+      var blob = obterBlobOriginal(anexoFile);
+      anexos.push(blob);
+      Logger.log('Anexo fixo adicionado: ' + anexoFile.getName() + ' (' + blob.getContentType() + ')');
     } catch (e) {
-      Logger.log('Aviso: Não foi possível carregar anexo fixo (' + link + '): ' + e.message);
+      var msg = 'Anexo fixo não carregado (' + link.substring(0, 60) + '...): ' + e.message;
+      Logger.log('Aviso: ' + msg);
+      avisosAnexo.push('⚠️ ' + msg);
     }
   });
 
+  // Anexos por linha — suporta múltiplos separados por vírgula (ex: <<Link_HTML>>, <<Link_XLSX>>)
+  // obterBlobOriginal() garante que arquivos nativos do Google (Sheets, Docs) sejam
+  // exportados no formato correto (.xlsx, .docx) em vez de retornar blob inválido.
   if (anexoPorLinhaLink && anexoPorLinhaLink.toString().trim() !== '') {
-    try {
-      var anexoLinhaId = extrairIdDrive(anexoPorLinhaLink);
-      var anexoLinhaFile = DriveApp.getFileById(anexoLinhaId);
-      anexos.push(anexoLinhaFile.getBlob());
-      Logger.log('Anexo por linha adicionado: ' + anexoLinhaFile.getName());
-    } catch (e) {
-      Logger.log('Aviso: Não foi possível carregar anexo por linha (' + anexoPorLinhaLink + '): ' + e.message);
-    }
+    var linksLinha = anexoPorLinhaLink.toString().split(',');
+    linksLinha.forEach(function(linkLinha) {
+      linkLinha = linkLinha.trim();
+      if (!linkLinha) return;
+      try {
+        var anexoLinhaId   = extrairIdDrive(linkLinha);
+        var anexoLinhaFile = DriveApp.getFileById(anexoLinhaId);
+        var blob = obterBlobOriginal(anexoLinhaFile);
+        anexos.push(blob);
+        Logger.log('Anexo por linha adicionado: ' + anexoLinhaFile.getName() + ' (' + blob.getContentType() + ')');
+      } catch (e) {
+        var msgLinha = 'Anexo por linha não carregado (' + linkLinha.substring(0, 60) + '...): ' + e.message;
+        Logger.log('Aviso: ' + msgLinha);
+        avisosAnexo.push('⚠️ ' + msgLinha);
+      }
+    });
   }
 
   var nomeFinal = (nomeRemetente || '').trim();
@@ -547,11 +614,14 @@ function enviarEmail(destinatarios, cc, bcc, assunto, corpo, pdfBlob, anexosFixo
 
   GmailApp.sendEmail(para, assunto, '', opcoes);
 
-  Logger.log('E-mail enviado por: ' + nomeFinal + ' <' + Session.getActiveUser().getEmail() + '>' +
-    ' → Para: ' + para +
-    (ccNorm  ? ' | CC: '  + ccNorm  : '') +
-    (bccNorm ? ' | CCO: ' + bccNorm : ''));
+  Logger.log('E-mail enviado por: ' + nomeFinal + ' <' + Session.getActiveUser().getEmail() + '>'
+    + ' → Para: ' + para
+    + (ccNorm  ? ' | CC: '  + ccNorm  : '')
+    + (bccNorm ? ' | CCO: ' + bccNorm : ''));
+
+  return avisosAnexo;
 }
+
 
 
 // ─────────────────────────────────────────────
@@ -706,7 +776,7 @@ function processarLinhas(apenasUma) {
 
         var pdfResultado = gerarDocumento(templateId, pastaId, nomeArquivo, valores, mapeamento);
 
-        enviarEmail(destinatarios, cc, bcc, assunto, corpo, pdfResultado.blob, anexosFixosLinks, anexoPorLinha, nomeRemetente);
+        var avisosAnexo = enviarEmail(destinatarios, cc, bcc, assunto, corpo, pdfResultado.blob, anexosFixosLinks, anexoPorLinha, nomeRemetente);
 
         var dataHoraEnvio = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd/MM/yyyy HH:mm:ss');
         dados.sheet.getRange(i + 1, dados.indiceEnviado  + 1).setValue('SIM');
@@ -722,6 +792,9 @@ function processarLinhas(apenasUma) {
         pendentesAcumuladas = Math.max(0, pendentesAcumuladas - 1);
 
         resultado.mensagens.push('✅ Linha ' + numLinha + ': Enviado para ' + destinatarios);
+
+        // Adiciona avisos de anexo que falharam ao log do painel
+        (avisosAnexo || []).forEach(function(av) { resultado.mensagens.push(av); });
 
         registrarLogRealtime({
           linha: numLinha,
