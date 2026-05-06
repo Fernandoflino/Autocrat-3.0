@@ -631,7 +631,7 @@ function enviarEmail(destinatarios, cc, bcc, assunto, corpo, pdfBlob, anexosFixo
 // Constantes centralizadas
 var TEMPO_MAXIMO_EXECUCAO = 4.5 * 60 * 1000; // 4.5 min — margem segura antes do timeout de 6 min
 var PAUSA_ENTRE_EMAILS = 5500;
-var MAX_EMAILS_POR_LOTE = 100;
+var MAX_EMAILS_POR_LOTE = 15000;
 var TEMPO_ENTRE_REEXECUCOES = 2 * 60 * 1000; // 2 min de pausa — garante que o timeout anterior expirou
 var LIMITE_LOGS = 120;
 
@@ -663,7 +663,8 @@ function processarLinhas(apenasUma) {
     var templateId = extrairIdDrive(config.templateId);
     var pastaId = extrairIdDrive(config.pastaId);
     var limite = parseInt(config.limite) || 100;
-    limite = Math.min(limite, MAX_EMAILS_POR_LOTE); // O limite é o teto de envios por execução
+    // O limite agora é definido puramente pelo usuário no Sidebar.
+    // O script ainda parará sozinho se atingir 4.5 minutos de execução.
 
     var nomeArquivoPadrao = config.nomeArquivo || 'Documento_<<linha>>';
     var destinatariosPadrao = config.destinatarios;
@@ -732,6 +733,7 @@ function processarLinhas(apenasUma) {
       }
       if (processados >= capacidadeLote) {
         resultado.mensagens.push('Capacidade segura do lote atingida.');
+        motivoParada = 'tempo_atingido';
         break;
       }
       if (Date.now() - inicioExecucao >= TEMPO_MAXIMO_EXECUCAO) {
@@ -967,7 +969,7 @@ function executarDoSidebar(apenasUma) {
 function calcularCapacidadeDoLote(limiteConfigurado, inicioExecucao) {
   var restanteMs = TEMPO_MAXIMO_EXECUCAO - (Date.now() - inicioExecucao);
   var capacidadePorTempo = Math.max(1, Math.floor(restanteMs / Math.max(PAUSA_ENTRE_EMAILS, 1)));
-  return Math.max(1, Math.min(limiteConfigurado || MAX_EMAILS_POR_LOTE, MAX_EMAILS_POR_LOTE, capacidadePorTempo));
+  return Math.max(1, Math.min(limiteConfigurado || MAX_EMAILS_POR_LOTE, capacidadePorTempo));
 }
 
 /**
