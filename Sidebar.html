@@ -37,6 +37,11 @@ html, body {
 }
 .hdr h1 { font-size: 15px; font-weight: 700; color: #fff; }
 .hdr p  { font-size: 11px; color: rgba(255,255,255,.72); margin-top: 2px; }
+.hdr .ver {
+  display: inline-block; font-size: 9px; font-weight: 700; letter-spacing: .5px;
+  color: #fff; background: rgba(255,255,255,.22); border-radius: 4px;
+  padding: 1px 6px; margin-bottom: 4px;
+}
 
 /* Content */
 .cnt { padding: 12px 14px 80px; }
@@ -249,6 +254,7 @@ select option { background:var(--surf); }
 
 <!-- Header -->
 <div class="hdr">
+  <span class="ver">AUTOCRAT 3.0</span>
   <h1>&#9881;&#65039; Autocrat Custom</h1>
   <p>Geração e envio automático de documentos</p>
 </div>
@@ -273,6 +279,13 @@ select option { background:var(--surf); }
       <span class="ico">&#128196;</span><span class="ttl">Template &amp; Dados</span><span class="arr">&#9660;</span>
     </div>
     <div class="sb">
+      <div class="f">
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+          <input type="checkbox" id="gerarArquivo" checked onchange="onGerarArquivoChange(this.checked)" style="width:auto">
+          Gerar arquivo (PDF) e anexar ao e-mail
+        </label>
+        <div class="hint">Desmarque para enviar apenas o e-mail (corpo + anexos fixos/por linha), sem copiar template nem gerar PDF.</div>
+      </div>
       <div class="f">
         <label>ID ou Link do Template (Google Docs) <span class="req">*</span></label>
         <input type="text" id="templateId" placeholder="https://docs.google.com/document/d/... ou ID">
@@ -513,6 +526,13 @@ window.onload = function() {
   carregarConfigs();
 };
 
+function onGerarArquivoChange(checked) {
+  ['templateId','pastaId','nomeArquivo'].forEach(function(id) {
+    var e = document.getElementById(id);
+    if (e) e.disabled = !checked;
+  });
+}
+
 function tog(hdr) {
   var b = hdr.nextElementSibling;
   var c = b.classList.contains('col');
@@ -568,6 +588,10 @@ function carregarConfigs() {
       sf('anexoPorLinha', c.anexoPorLinha);
       sf('limite',        c.limite||'100');
       setCorpo(c.corpoEmail||'');
+
+      var chkGerarArquivo = document.getElementById('gerarArquivo');
+      chkGerarArquivo.checked = c.gerarArquivo !== false;
+      onGerarArquivoChange(chkGerarArquivo.checked);
 
       if (c.nomeAba) {
         var sel = document.getElementById('nomeAba');
@@ -652,7 +676,8 @@ function coletarForm() {
     anexoFixo2:    gf('anexoFixo2'),
     anexoFixo3:    gf('anexoFixo3'),
     anexoPorLinha: gf('anexoPorLinha'),
-    limite:        gf('limite')||'100'
+    limite:        gf('limite')||'100',
+    gerarArquivo:  document.getElementById('gerarArquivo').checked
   };
 }
 

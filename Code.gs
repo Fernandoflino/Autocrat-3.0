@@ -50,7 +50,8 @@ function criarAbas() {
       ['ANEXO_FIXO_2', ''],
       ['ANEXO_FIXO_3', ''],
       ['ANEXO_POR_LINHA', ''],
-      ['LIMITE', '100']
+      ['LIMITE', '100'],
+      ['GERAR_ARQUIVO', 'true']
     ];
     configSheet.getRange(2, 1, configKeys.length, 2).setValues(configKeys);
     configSheet.getRange('A1:B1').setFontWeight('bold').setBackground('#4a86e8').setFontColor('white');
@@ -123,7 +124,8 @@ function salvarConfiguracoes(config) {
       'ANEXO_FIXO_2': config.anexoFixo2 || '',
       'ANEXO_FIXO_3': config.anexoFixo3 || '',
       'ANEXO_POR_LINHA': config.anexoPorLinha || '',
-      'LIMITE': config.limite || '100'
+      'LIMITE': config.limite || '100',
+      'GERAR_ARQUIVO': config.gerarArquivo === false ? 'false' : 'true'
     };
 
     var dados = sheet.getDataRange().getValues();
@@ -183,6 +185,7 @@ function carregarConfiguracoes() {
         case 'ANEXO_FIXO_3':   config.anexoFixo3 = valor; break;
         case 'ANEXO_POR_LINHA': config.anexoPorLinha = valor; break;
         case 'LIMITE':         config.limite = valor; break;
+        case 'GERAR_ARQUIVO':  config.gerarArquivo = valor.toString().toLowerCase() !== 'false'; break;
       }
     }
 
@@ -549,7 +552,7 @@ function enviarEmail(destinatarios, cc, bcc, assunto, corpo, pdfBlob, anexosFixo
   var para = normalizarEmails(destinatarios);
   if (!para) throw new Error('Nenhum destinatário válido encontrado.');
 
-  var anexos = [pdfBlob];
+  var anexos = pdfBlob ? [pdfBlob] : [];
 
   // Anexos fixos (iguais para todos os envios)
   var avisosAnexo = [];
@@ -649,9 +652,11 @@ function processarLinhas(apenasUma) {
   var resultado = { enviados: 0, erros: 0, mensagens: [] };
 
   try {
+    var somenteEmail = config.gerarArquivo === false;
+
     var errosConfig = [];
-    if (!config.templateId) errosConfig.push('ID do Template não configurado.');
-    if (!config.pastaId) errosConfig.push('ID da Pasta de Destino não configurada.');
+    if (!somenteEmail && !config.templateId) errosConfig.push('ID do Template não configurado.');
+    if (!somenteEmail && !config.pastaId) errosConfig.push('ID da Pasta de Destino não configurada.');
     if (!config.nomeAba) errosConfig.push('Nome da Aba de Dados não configurado.');
     if (!config.destinatarios) errosConfig.push('Campo de Destinatários não configurado.');
     if (!config.assunto) errosConfig.push('Assunto do e-mail não configurado.');
@@ -773,17 +778,21 @@ function processarLinhas(apenasUma) {
         var corpo         = substituirVariaveis(corpoPadrao, valores, mapeamento);
         var anexoPorLinha = substituirVariaveis(anexoPorLinhaPadrao, valores, mapeamento);
 
-        nomeArquivo = nomeArquivo.replace(/[\/\\:*?"<>|]/g, '_').trim();
-        if (!nomeArquivo) nomeArquivo = 'Documento_linha_' + numLinha;
+        var pdfResultado = null;
+        if (!somenteEmail) {
+          nomeArquivo = nomeArquivo.replace(/[\/\\:*?"<>|]/g, '_').trim();
+          if (!nomeArquivo) nomeArquivo = 'Documento_linha_' + numLinha;
+          pdfResultado = gerarDocumento(templateId, pastaId, nomeArquivo, valores, mapeamento);
+        }
 
-        var pdfResultado = gerarDocumento(templateId, pastaId, nomeArquivo, valores, mapeamento);
-
-        var avisosAnexo = enviarEmail(destinatarios, cc, bcc, assunto, corpo, pdfResultado.blob, anexosFixosLinks, anexoPorLinha, nomeRemetente);
+        var avisosAnexo = enviarEmail(destinatarios, cc, bcc, assunto, corpo, pdfResultado ? pdfResultado.blob : null, anexosFixosLinks, anexoPorLinha, nomeRemetente);
 
         var dataHoraEnvio = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd/MM/yyyy HH:mm:ss');
         dados.sheet.getRange(i + 1, dados.indiceEnviado  + 1).setValue('SIM');
         dados.sheet.getRange(i + 1, dados.indiceData     + 1).setValue(dataHoraEnvio);
-        dados.sheet.getRange(i + 1, dados.indiceLinkPdf  + 1).setValue(pdfResultado.link);
+        if (pdfResultado) {
+          dados.sheet.getRange(i + 1, dados.indiceLinkPdf + 1).setValue(pdfResultado.link);
+        }
 
         resultado.enviados++;
         processados++;
