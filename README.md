@@ -83,6 +83,24 @@ As variáveis funcionam **em qualquer lugar** do documento: corpo, cabeçalho, r
 
 ---
 
+### 🔠 Formatando variáveis (MAIÚSCULA, minúscula, Nome Próprio)
+
+Para forçar o texto de uma variável a partir do próprio template, use uma **função** dentro do marcador:
+
+| Escreva | Valor da planilha: `joão DA silva` | Resultado |
+|---|---|---|
+| `<<MAIUSCULA(Presidentes_NOME)>>` | | **JOÃO DA SILVA** |
+| `<<MINUSCULA(Presidentes_NOME)>>` | | joão da silva |
+| `<<TITULO(Presidentes_NOME)>>` | | João da Silva |
+
+- Vale **em tudo**: no documento do Google Docs (corpo, cabeçalho e rodapé), no assunto, no corpo do e-mail, nos destinatários, no nome do arquivo e nos anexos por linha. O estilo do marcador no Docs (negrito, tamanho, cor) continua sendo herdado pelo valor.
+- Dá para combinar: `<<TITULO(MINUSCULA(Presidentes_NOME))>>`.
+- `TITULO` (nome próprio) deixa *de, da, do, das, dos, e* em minúscula (menos no começo), trata hífen e apóstrofo (`Maria-Clara`, `D'Ávila`) e mantém `II`, `III` e `IV` em maiúscula.
+- O nome da função aceita acento e caixa mista (`maiúscula`, `Maiuscula`), plural e os equivalentes do Google Sheets (`UPPER`, `LOWER`, `PROPER`).
+- Uma coluna com o nome exato sempre vence: colunas como `Valor (R$)` continuam funcionando normalmente.
+- Digite `<<` nos campos ou no editor e escolha a função na lista; depois escolha a coluna.
+- O **Preview** avisa se a função estiver escrita errada (`MAIUSCLA`) ou se a coluna não existir. Valor errado vira vazio, como uma coluna inexistente.
+
 ### 🪟 Painel lateral ou popup grande
 
 O botão no canto superior direito do painel alterna entre a **barra lateral** (420px) e um **popup grande** (1100×720, com o formulário centralizado e o editor maior). O popup não bloqueia a planilha. O último modo escolhido fica salvo e é usado por **📋 Abrir Painel**; os itens **📌 Abrir em painel lateral** e **🪟 Abrir em popup grande** do menu abrem direto no modo desejado (use o lateral se o popup abrir em branco). Ao trocar de modo, o que você editou e ainda não salvou é levado para o painel novo (restaurado como rascunho, sem alterar a configuração salva). A troca é bloqueada enquanto uma execução está em andamento.

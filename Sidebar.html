@@ -37,13 +37,16 @@ html, body {
 }
 .hdr h1 { font-size: 15px; font-weight: 700; color: #fff; }
 .hdr p  { font-size: 11px; color: rgba(255,255,255,.72); margin-top: 2px; }
+.hdr-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.hdr-row .ver { min-width: 0; margin-bottom: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hdr .btn-modo {
-  position: absolute; top: 12px; right: 14px;
+  flex-shrink: 0; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
   padding: 4px 9px; font-size: 11px; font-weight: 600;
   background: rgba(255,255,255,.18); color: #fff;
   border: 1px solid rgba(255,255,255,.35); border-radius: 6px;
 }
 .hdr .btn-modo:hover { background: rgba(255,255,255,.3); }
+.hdr .btn-modo svg { flex-shrink: 0; }
 
 /* Modo popup grande: conteúdo centralizado e editor maior */
 body.popup .cnt { max-width: 860px; margin: 0 auto; padding-left: 18px; padding-right: 18px; }
@@ -237,6 +240,8 @@ select option { background:var(--surf); }
 .ac-it b { color:var(--acc2); font-weight:700; }
 .ac-it.sel, .ac-it:hover { background:rgba(124,92,252,.28); }
 .ac-hint { padding:6px 8px; font-size:11px; color:var(--txt2); }
+.ac-fn { color:var(--acc); }
+.ac-desc { margin-left:10px; font-size:10px; color:var(--txt2); opacity:.85; }
 
 /* Preview do e-mail */
 .tb-b.prev-b { color:var(--ok); font-weight:700; font-size:11px; }
@@ -335,8 +340,10 @@ select option { background:var(--surf); }
 
 <!-- Header -->
 <div class="hdr">
-  <button type="button" class="btn-modo" id="btnModo" onclick="trocarModoPainel()">&#129503; Popup grande</button>
-  <span class="ver" id="verTxt">AUTOCRAT 3.1</span>
+  <div class="hdr-row">
+    <span class="ver" id="verTxt">AUTOCRAT 3.1</span>
+    <button type="button" class="btn-modo" id="btnModo" onclick="trocarModoPainel()">Popup grande</button>
+  </div>
   <h1>&#9881;&#65039; Autocrat Custom</h1>
   <p>Geração e envio automático de documentos</p>
 </div>
@@ -588,6 +595,12 @@ select option { background:var(--surf); }
       <p>&#8226; Nome arquivo: <code style="background:rgba(79,124,255,.15);color:var(--acc);padding:1px 4px;border-radius:3px">Oficio_&lt;&lt;NOME&gt;&gt;_&lt;&lt;ESTADO&gt;&gt;</code></p>
       <p>&#8226; Destinatário: <code style="background:rgba(79,124,255,.15);color:var(--acc);padding:1px 4px;border-radius:3px">&lt;&lt;Email&gt;&gt;</code></p>
       <div class="div"></div>
+      <p><b style="color:var(--txt)">Forçar a formatação do texto</b> (vale no documento e em todos os campos):</p>
+      <p>&#8226; <code style="background:rgba(79,124,255,.15);color:var(--acc);padding:1px 4px;border-radius:3px">&lt;&lt;MAIUSCULA(Nome)&gt;&gt;</code> &#8594; JOÃO DA SILVA</p>
+      <p>&#8226; <code style="background:rgba(79,124,255,.15);color:var(--acc);padding:1px 4px;border-radius:3px">&lt;&lt;MINUSCULA(Nome)&gt;&gt;</code> &#8594; joão da silva</p>
+      <p>&#8226; <code style="background:rgba(79,124,255,.15);color:var(--acc);padding:1px 4px;border-radius:3px">&lt;&lt;TITULO(Nome)&gt;&gt;</code> &#8594; João da Silva</p>
+      <p>Digite <code style="background:rgba(79,124,255,.15);color:var(--acc);padding:1px 4px;border-radius:3px">&lt;&lt;</code> e escolha a função na lista. Dá para combinar: <code style="background:rgba(79,124,255,.15);color:var(--acc);padding:1px 4px;border-radius:3px">&lt;&lt;TITULO(MINUSCULA(Nome))&gt;&gt;</code>.</p>
+      <div class="div"></div>
       <p>&#8226; Coluna <b style="color:var(--txt)">Enviado</b> criada automaticamente.</p>
       <p>&#8226; Linhas com <b style="color:var(--ok)">SIM</b> são ignoradas.</p>
       <p>&#8226; Aba <b style="color:var(--txt)">MAPEAMENTO</b> permite renomear variáveis.</p>
@@ -642,7 +655,9 @@ var origemDados = 'servidor';
 var rascunhoPerdido = null;
 
 window.onload = function() {
-  document.getElementById('verTxt').textContent = 'AUTOCRAT 3.1 · build ' + BUILD;
+  var vt = document.getElementById('verTxt');
+  vt.textContent = 'AUTOCRAT 3.1 · ' + BUILD;
+  vt.title = 'Autocrat 3.1, build ' + BUILD;
   var est = lerEstadoEmbutido();
   if (est) { // o servidor já entregou tudo dentro do HTML: nenhuma espera
     cargaOk = true; origemDados = 'embutidos';
@@ -1587,13 +1602,69 @@ function acFiltrar(cols, termo) {
   return ini.concat(meio);
 }
 
-// Troca o trecho digitado por <<Coluna>>; não duplica um ">>" que já existia à frente.
-function acAplicar(texto, pos, inicio, coluna) {
+// Funções de formatação das variáveis (as mesmas do servidor): <<MAIUSCULA(Coluna)>> etc.
+var AC_FUNCOES = [
+  { nome: 'MAIUSCULA', desc: 'TUDO EM MAIÚSCULAS', aliases: ['MAIUSCULAS', 'UPPER'] },
+  { nome: 'MINUSCULA', desc: 'tudo em minúsculas', aliases: ['MINUSCULAS', 'LOWER'] },
+  { nome: 'TITULO',    desc: 'Nome Próprio',       aliases: ['NOMEPROPRIO', 'PROPER'] }
+];
+
+function acNomeNorm(s) { return acNorm(s).toUpperCase(); }
+
+// O nome é de uma função conhecida (aceita acento, plural e equivalentes do Sheets)?
+function acEhFuncao(nome) {
+  var n = acNomeNorm(nome);
+  return AC_FUNCOES.some(function(f) { return f.nome === n || f.aliases.indexOf(n) >= 0; });
+}
+
+// Separa o que foi digitado depois de "<<" em prefixo de função + trecho da coluna.
+// "MAIUSCULA(Pre" -> { prefixo: "MAIUSCULA(", termoColuna: "Pre" }. Se alguma coluna já
+// combina com o texto inteiro (ex.: coluna "Valor (R$)"), não trata como função.
+function acAnalisarTermo(termo, cols) {
+  termo = String(termo || '');
+  if (acFiltrar(cols, termo).length) return { prefixo: '', termoColuna: termo };
+  var m = /^\s*((?:[A-Za-zÀ-ÿ_]+\s*\(\s*)+)([^()]*)$/.exec(termo);
+  if (m) {
+    var nomes = m[1].split('(').map(function(p) { return p.trim(); }).filter(function(p) { return p; });
+    if (nomes.length && nomes.every(acEhFuncao)) {
+      return { prefixo: m[1].replace(/\s+/g, ''), termoColuna: m[2].replace(/^\s+/, '') };
+    }
+  }
+  return { prefixo: '', termoColuna: termo };
+}
+
+// Itens da lista: colunas e, logo depois de "<<", as funções. Dentro de uma função só colunas.
+function acMontarItens(cols, an, comColchetes) {
+  var colunas = acFiltrar(cols, an.termoColuna).map(function(c) { return { t: 'col', v: c }; });
+  if (!comColchetes || an.prefixo) return colunas;
+  var t = acNomeNorm(an.termoColuna);
+  var fns = AC_FUNCOES.filter(function(f) { return !t || f.nome.indexOf(t) === 0; })
+    .map(function(f) { return { t: 'fn', v: f.nome, desc: f.desc }; });
+  if (!t) return colunas.concat(fns); // só "<<": colunas primeiro, funções no fim
+  var tn = acNorm(an.termoColuna), ini = [], resto = [];
+  colunas.forEach(function(c) { (acNorm(c.v).indexOf(tn) === 0 ? ini : resto).push(c); });
+  return ini.concat(fns, resto); // "<<MAI": a função MAIUSCULA vem antes de colunas que só contêm "mai"
+}
+
+// Troca o trecho digitado por <<Coluna>> (ou <<FUNCAO(Coluna)>> se houver prefixo de função);
+// não duplica o ")>>" que já existia à frente.
+function acAplicar(texto, pos, inicio, coluna, prefixo) {
   texto = String(texto || '');
+  prefixo = prefixo || '';
+  var abertos = (prefixo.match(/\(/g) || []).length;
   var depois = texto.substring(pos);
-  if (depois.substring(0, 2) === '>>') depois = depois.substring(2);
-  var ins = '<<' + coluna + '>>';
+  var fecho = prefixo ? /^\s*\)*\s*>>/.exec(depois) : null;
+  if (fecho) depois = depois.substring(fecho[0].length);
+  else if (depois.substring(0, 2) === '>>') depois = depois.substring(2);
+  var ins = '<<' + prefixo + coluna + ')'.repeat(abertos) + '>>';
   return { texto: texto.substring(0, inicio) + ins + depois, pos: inicio + ins.length };
+}
+
+// Escolheu uma função: insere "<<FUNCAO(" e deixa o cursor depois do parêntese.
+function acAplicarFuncao(texto, pos, inicio, nome) {
+  texto = String(texto || '');
+  var ins = '<<' + nome + '(';
+  return { texto: texto.substring(0, inicio) + ins + texto.substring(pos), pos: inicio + ins.length };
 }
 
 /* ── componente de UI ── */
@@ -1615,19 +1686,29 @@ function acDesenhar() {
     acEl.appendChild(h);
     return;
   }
-  var termo = acCtx ? acNorm(acCtx.termo) : '';
-  acItens.forEach(function(col, i) {
+  var termo = acCtx ? acNorm(acCtx.termoColuna) : '';
+  var prefixo = acCtx ? acCtx.prefixo : '';
+  var fecha = ')'.repeat((prefixo.match(/\(/g) || []).length) + '>>';
+  acItens.forEach(function(item, i) {
     var d = document.createElement('div');
-    d.className = 'ac-it' + (i === acSel ? ' sel' : '');
-    var n = acNorm(col), p = termo ? n.indexOf(termo) : -1;
-    if (p >= 0 && termo.length) {
-      d.appendChild(document.createTextNode('<<' + col.substring(0, p)));
-      var b = document.createElement('b');
-      b.textContent = col.substring(p, p + termo.length);
-      d.appendChild(b);
-      d.appendChild(document.createTextNode(col.substring(p + termo.length) + '>>'));
+    d.className = 'ac-it' + (i === acSel ? ' sel' : '') + (item.t === 'fn' ? ' ac-fn' : '');
+    if (item.t === 'fn') { // função de formatação: <<MAIUSCULA(…)>>  TUDO EM MAIÚSCULAS
+      d.appendChild(document.createTextNode('<<' + item.v + '(…)>>'));
+      var ds = document.createElement('span');
+      ds.className = 'ac-desc';
+      ds.textContent = item.desc;
+      d.appendChild(ds);
     } else {
-      d.textContent = '<<' + col + '>>';
+      var col = item.v, n = acNorm(col), p = termo ? n.indexOf(termo) : -1;
+      if (p >= 0 && termo.length) {
+        d.appendChild(document.createTextNode('<<' + prefixo + col.substring(0, p)));
+        var b = document.createElement('b');
+        b.textContent = col.substring(p, p + termo.length);
+        d.appendChild(b);
+        d.appendChild(document.createTextNode(col.substring(p + termo.length) + fecha));
+      } else {
+        d.textContent = '<<' + prefixo + col + fecha;
+      }
     }
     d.onmousedown = function(ev) { ev.preventDefault(); acEscolher(i); };
     acEl.appendChild(d);
@@ -1663,14 +1744,17 @@ function acAtualizar(campo) {
   }
   var ctx = acExtrairTermo(texto, pos);
   if (!ctx) { acFechar(); return; }
-  var itens = acFiltrar(acVariaveis(), ctx.termo);
   var comColchetes = texto.substr(ctx.inicio, 2) === '<<';
   // No corpo do e-mail só abre com "<<": palavras comuns não podem sequestrar o Enter/Tab
   if (campo.id === 'rteArea' && !comColchetes) { acFechar(); return; }
+  // Depois de "<<" entende também funções: <<MAIUSCULA(Pre
+  var an = comColchetes ? acAnalisarTermo(ctx.termo, acVariaveis()) : { prefixo: '', termoColuna: ctx.termo };
+  var itens = acMontarItens(acVariaveis(), an, comColchetes);
   // Sem "<<" só abre se houver correspondência (evita ruído ao digitar e-mails)
   if (!comColchetes && !itens.length) { acFechar(); return; }
   if (!acAberto() || !acCtx || acCtx.campo !== campo || acCtx.inicio !== ctx.inicio) acSel = 0;
-  acCtx = { campo: campo, inicio: ctx.inicio, termo: ctx.termo, no: no, pos: pos };
+  acCtx = { campo: campo, inicio: ctx.inicio, termo: ctx.termo, termoColuna: an.termoColuna,
+            prefixo: an.prefixo, no: no, pos: pos };
   acItens = itens;
   if (acSel >= acItens.length) acSel = 0;
   acEl.style.display = 'block';
@@ -1680,27 +1764,39 @@ function acAtualizar(campo) {
 
 function acEscolher(i) {
   if (!acCtx || !acItens[i]) return;
-  var campo = acCtx.campo;
+  var campo = acCtx.campo, item = acItens[i], prefixo = acCtx.prefixo || '';
   if (acCtx.no) { // editor visual: insertText preserva o undo e dispara "input"
-    var no = acCtx.no, col = acItens[i], pos = acCtx.pos, ini = acCtx.inicio;
+    var no = acCtx.no, pos = acCtx.pos, ini = acCtx.inicio;
     acFechar();
     try {
       if (!no.isConnected || pos > no.data.length) return; // o nó mudou (ex.: tamanho de fonte)
-      var extra = no.data.substr(pos, 2) === '>>' ? 2 : 0;
+      var fim = pos, ins;
+      if (item.t === 'fn') {
+        ins = '<<' + item.v + '('; // a lista reabre sozinha (evento "input") já com as colunas
+      } else {
+        // dentro de função, substitui também o ")>>" que já existir logo à frente
+        var resto = no.data.substring(pos);
+        var fecho = prefixo ? /^\s*\)*\s*>>/.exec(resto) : (resto.substring(0, 2) === '>>' ? ['>>'] : null);
+        if (fecho) fim = pos + fecho[0].length;
+        ins = '<<' + prefixo + item.v + ')'.repeat((prefixo.match(/\(/g) || []).length) + '>>';
+      }
       var rg = document.createRange();
       campo.focus();
-      rg.setStart(no, ini); rg.setEnd(no, pos + extra);
+      rg.setStart(no, ini); rg.setEnd(no, fim);
       var sl = window.getSelection(); sl.removeAllRanges(); sl.addRange(rg);
-      document.execCommand('insertText', false, '<<' + col + '>>');
+      document.execCommand('insertText', false, ins);
       rteMarcar();
     } catch (err) {}
     return;
   }
-  var r = acAplicar(campo.value, campo.selectionStart, acCtx.inicio, acItens[i]);
+  var r = (item.t === 'fn')
+    ? acAplicarFuncao(campo.value, campo.selectionStart, acCtx.inicio, item.v)
+    : acAplicar(campo.value, campo.selectionStart, acCtx.inicio, item.v, prefixo);
   campo.value = r.texto;
   campo.selectionStart = campo.selectionEnd = r.pos;
-  acFechar();
   campo.focus();
+  if (item.t === 'fn') { acSel = 0; acAtualizar(campo); } // reabre a lista com as colunas, na primeira
+  else acFechar();
 }
 
 function acIniciar() {
@@ -1883,12 +1979,15 @@ var MODO_POPUP_MIN = 700; // o popup abre com ~1100px; a barra lateral com 420px
 
 function modoPopup() { return window.innerWidth >= MODO_POPUP_MIN; }
 
+var ICON_POPUP = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 1h4v4M11 1 6.5 5.5M5 2H2a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1V7"/></svg>';
+var ICON_LATERAL = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1" y="1.5" width="10" height="9" rx="1"/><path d="M7.5 1.5v9"/></svg>';
+
 function aplicarModoPainel() {
   var popup = modoPopup();
   document.body.classList.toggle('popup', popup);
   var b = document.getElementById('btnModo');
   if (b) {
-    b.innerHTML = popup ? '&#128204; Painel lateral' : '&#129503; Popup grande';
+    b.innerHTML = (popup ? ICON_LATERAL + 'Painel lateral' : ICON_POPUP + 'Popup grande');
     b.title = popup ? 'Voltar para a barra lateral no canto' : 'Abrir em uma janela grande';
   }
 }

@@ -410,10 +410,17 @@ function gerarPreviewEmail(nomeAba, corpo, assunto, destinatarios, cc, bcc, anex
     var completa = m[0], nome = m[1].trim();
     if (vistos[completa]) continue;
     vistos[completa] = true;
-    var coluna = (mapeamento && mapeamento[completa]) ? mapeamento[completa] : nome;
-    if (valores[coluna] === undefined) {
-      res.avisos.push(completa + ' não existe na aba');
-    } else if (valores[coluna].toString().trim() === '') {
+    var av = avaliarVariavel_(completa, m[1], valores, mapeamento);
+    if (av.erro === 'funcao') {
+      res.avisos.push(completa + ': não existe coluna com esse nome e "' + av.detalhe +
+        '" não é uma função (use MAIUSCULA, MINUSCULA ou TITULO)');
+    } else if (av.erro === 'coluna') {
+      res.avisos.push(av.detalhe === ''
+        ? completa + ': falta o nome da coluna dentro dos parênteses'
+        : (av.detalhe === nome || av.detalhe === (mapeamento && mapeamento[completa])
+          ? completa + ' não existe na aba'
+          : completa + ': a coluna "' + av.detalhe + '" não existe na aba'));
+    } else if (av.valor.trim() === '') {
       res.avisos.push(completa + ' está vazia na linha 2');
     }
   }
@@ -686,19 +693,101 @@ function substituirVariaveis(texto, valores, mapeamento) {
   // Passagem única sobre as variáveis <<VARIAVEL>>. O valor inserido não é
   // reescaneado, então uma célula que contenha "<<X>>" não gera loop infinito.
   return texto.replace(/<<([^>]+)>>/g, function(varCompleta, nomeBruto) {
-    var varNome = nomeBruto.trim(); // ex: NOME
-    var valor;
-
-    if (mapeamento && mapeamento[varCompleta]) {
-      // Usa mapeamento explícito
-      valor = valores[mapeamento[varCompleta]];
-    } else {
-      // Correspondência direta pelo nome da coluna
-      valor = valores[varNome];
-    }
-
-    return (valor !== undefined && valor !== null) ? valor.toString() : '';
+    return avaliarVariavel_(varCompleta, nomeBruto, valores, mapeamento).valor;
   });
+}
+
+// ─────────────────────────────────────────────
+// 6.1 FUNÇÕES DE FORMATAÇÃO NAS VARIÁVEIS
+//     <<MAIUSCULA(Coluna)>>, <<MINUSCULA(Coluna)>>, <<TITULO(Coluna)>>
+// ─────────────────────────────────────────────
+
+// Palavras que ficam em minúscula no nome próprio (exceto a primeira palavra)
+var PARTICULAS_NOME_ = { de: 1, da: 1, do: 1, das: 1, dos: 1, e: 1 };
+
+var FUNCOES_VARIAVEL_ = {
+  MAIUSCULA: function(v) { return v.toUpperCase(); },
+  MINUSCULA: function(v) { return v.toLowerCase(); },
+  TITULO:    function(v) { return nomeProprio_(v); }
+};
+
+// Outros nomes aceitos para a mesma função (plural e equivalentes do Google Sheets)
+var ALIAS_FUNCOES_ = {
+  MAIUSCULAS: 'MAIUSCULA', UPPER: 'MAIUSCULA',
+  MINUSCULAS: 'MINUSCULA', LOWER: 'MINUSCULA',
+  NOMEPROPRIO: 'TITULO',   PROPER: 'TITULO'
+};
+
+function temChave_(obj, chave) {
+  return Object.prototype.hasOwnProperty.call(obj, chave);
+}
+
+/**
+ * Nome canônico da função (ignora acento e maiúscula/minúscula) ou null se não existir.
+ * Ex.: "maiúscula", "MAIUSCULAS" e "upper" -> "MAIUSCULA".
+ */
+function nomeFuncaoVariavel_(bruto) {
+  var marcas = new RegExp('[' + String.fromCharCode(0x300) + '-' + String.fromCharCode(0x36f) + ']', 'g');
+  var n = String(bruto);
+  if (typeof n.normalize === 'function') n = n.normalize('NFD').replace(marcas, '');
+  n = n.toUpperCase();
+  if (temChave_(ALIAS_FUNCOES_, n)) n = ALIAS_FUNCOES_[n];
+  return temChave_(FUNCOES_VARIAVEL_, n) ? n : null;
+}
+
+/**
+ * Nome próprio: primeira letra de cada palavra em maiúscula e o resto em minúscula;
+ * de/da/do/das/dos/e ficam em minúscula (menos na primeira palavra). Trata hífen e
+ * apóstrofo (Maria-Clara, D'Ávila), mantém II/III/IV em maiúscula e preserva espaços
+ * e pontuação.
+ */
+function nomeProprio_(texto) {
+  var primeira = true;
+  // \p{L}\p{M}: qualquer letra (inclusive fora do Latin-1) e acentos combinados
+  return String(texto).toLowerCase().replace(/[\p{L}\p{M}]+/gu, function(palavra) {
+    var ehPrimeira = primeira;
+    primeira = false;
+    if (!ehPrimeira && temChave_(PARTICULAS_NOME_, palavra)) return palavra;
+    if (palavra === 'ii' || palavra === 'iii' || palavra === 'iv') return palavra.toUpperCase();
+    return palavra.charAt(0).toUpperCase() + palavra.substring(1);
+  });
+}
+
+function valorDaColuna_(coluna, valores) {
+  if (!temChave_(valores, coluna) || valores[coluna] === undefined) {
+    return { valor: '', erro: 'coluna', detalhe: coluna };
+  }
+  var v = valores[coluna];
+  return { valor: (v === null) ? '' : v.toString(), erro: null, detalhe: '' };
+}
+
+/**
+ * Avalia o texto de dentro de <<...>>: uma coluna ou FUNCAO(expressão), com aninhamento.
+ * A coluna com o nome exato sempre vence (colunas como "Valor (R$)" continuam funcionando).
+ * @returns {{valor:string, erro:?string, detalhe:string}} erro: 'coluna' | 'funcao' | null
+ */
+function avaliarExpressao_(expr, valores, profundidade) {
+  expr = String(expr).trim();
+  if (temChave_(valores, expr) && valores[expr] !== undefined) return valorDaColuna_(expr, valores);
+
+  var m = /^([A-Za-zÀ-ÿ_]+)\s*\(([\s\S]*)\)$/.exec(expr);
+  if (m && (profundidade || 0) < 8) {
+    var funcao = nomeFuncaoVariavel_(m[1]);
+    if (!funcao) return { valor: '', erro: 'funcao', detalhe: m[1] };
+    var interno = avaliarExpressao_(m[2], valores, (profundidade || 0) + 1);
+    if (interno.erro) return { valor: '', erro: interno.erro, detalhe: interno.detalhe };
+    return { valor: FUNCOES_VARIAVEL_[funcao](interno.valor), erro: null, detalhe: '' };
+  }
+  return { valor: '', erro: 'coluna', detalhe: expr };
+}
+
+/**
+ * Valor de uma variável <<...>> encontrada no texto. O MAPEAMENTO explícito tem prioridade
+ * (sem funções); senão avalia coluna ou função. Usada por e-mail, Docs e preview.
+ */
+function avaliarVariavel_(varCompleta, nomeBruto, valores, mapeamento) {
+  if (mapeamento && mapeamento[varCompleta]) return valorDaColuna_(mapeamento[varCompleta], valores);
+  return avaliarExpressao_(nomeBruto, valores, 0);
 }
 
 /**
@@ -773,15 +862,8 @@ function substituirNoElemento(elemento, valores, mapeamento) {
 
   while ((match = regex.exec(textoCompleto)) !== null) {
     var varCompleta = match[0];
-    var varNome = match[1].trim();
-    var valor = '';
-
-    if (mapeamento && mapeamento[varCompleta]) {
-      var colunaMapeada = mapeamento[varCompleta];
-      valor = valores[colunaMapeada] !== undefined ? valores[colunaMapeada].toString() : '';
-    } else {
-      valor = valores[varNome] !== undefined ? valores[varNome].toString() : '';
-    }
+    // mesma regra do e-mail: coluna, MAPEAMENTO ou função (MAIUSCULA, MINUSCULA, TITULO)
+    var valor = avaliarVariavel_(varCompleta, match[1], valores, mapeamento).valor;
 
     var escapado = varCompleta.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     elemento.replaceText(escapado, valor);
