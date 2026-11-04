@@ -153,6 +153,47 @@ function consumirRascunhoPainel() {
 }
 
 /**
+ * Serializa o estado para ser embutido numa tag <script type="application/json">.
+ * Escapa < > & e os separadores de linha Unicode, para o conteúdo da configuração
+ * (que pode ser editada por colaboradores) nunca fechar o <script> nem injetar HTML.
+ */
+function serializarEstado_(obj) {
+  var BS = String.fromCharCode(92); // barra invertida (evita depender de escapes no código)
+  return JSON.stringify(obj)
+    .replace(/</g, BS + 'u003c')
+    .replace(/>/g, BS + 'u003e')
+    .replace(/&/g, BS + 'u0026')
+    .split(String.fromCharCode(0x2028)).join(BS + 'u2028') // separadores de linha Unicode
+    .split(String.fromCharCode(0x2029)).join(BS + 'u2029');
+}
+
+/**
+ * Monta o HTML do painel já com abas, configuração, rascunho e colunas embutidos.
+ * Assim o painel mostra tudo ao abrir, sem depender de uma ida e volta ao servidor
+ * (era essa primeira chamada que às vezes nunca respondia). Se montar o estado
+ * falhar, o painel abre mesmo assim e busca os dados pelo caminho antigo.
+ */
+function montarPainelHtml_() {
+  var estadoJson = 'null';
+  try {
+    estadoJson = serializarEstado_(carregarEstadoInicial());
+  } catch (e) {
+    Logger.log('Não foi possível embutir o estado inicial: ' + e.message);
+  }
+  var t = HtmlService.createTemplateFromFile('Sidebar');
+  t.estadoJson = estadoJson;
+  return t.evaluate();
+}
+
+/**
+ * Chamada mínima, sem acessar a planilha: o painel a usa para saber se o canal
+ * com o servidor está respondendo.
+ */
+function ping() {
+  return { ok: true, t: new Date().getTime() };
+}
+
+/**
  * Abre o painel como barra lateral (420px) ou como popup grande.
  * O modo escolhido fica salvo para a próxima abertura.
  * O popup é "modeless": a planilha continua utilizável com ele aberto.
@@ -164,7 +205,7 @@ function abrirPainelModo(modo) {
     PropertiesService.getUserProperties().setProperty('MODO_PAINEL', modo);
   } catch (e) {}
 
-  var html = HtmlService.createHtmlOutputFromFile('Sidebar');
+  var html = montarPainelHtml_();
   if (modo === 'popup') {
     html.setWidth(1100).setHeight(720);
     SpreadsheetApp.getUi().showModelessDialog(html, '⚙️ Autocrat Custom');

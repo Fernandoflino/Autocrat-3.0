@@ -251,6 +251,18 @@ select option { background:var(--surf); }
 .pv-x { padding:4px 9px; font-size:12px; background:var(--surf2); color:var(--txt2); border:1px solid var(--bord); }
 .pv-meta { padding:8px 12px; font-size:11px; color:var(--txt2); line-height:1.6; border-bottom:1px solid var(--bord); word-break:break-word; }
 .pv-meta b { color:var(--txt); }
+/* Conexão com o servidor */
+.conn { font-size:10px; color:var(--txt2); white-space:nowrap; margin-left:6px; }
+.conn.ok  { color:var(--ok); }
+.conn.rec { color:var(--warn); }
+.conn.off { color:var(--err); }
+.faixa-off {
+  display:none; margin:0 0 10px; padding:9px 11px; border:1px solid var(--warn); border-radius:var(--r);
+  background:rgba(245,166,35,.1); color:var(--warn); font-size:12px; line-height:1.5;
+}
+.faixa-off b { color:var(--txt); }
+.faixa-off .fx-btns { margin-top:7px; display:flex; gap:7px; flex-wrap:wrap; }
+.faixa-off button { padding:4px 10px; font-size:11px; }
 .pv-anex { padding:8px 12px; border-bottom:1px solid var(--bord); display:none; }
 .pv-anex-ttl { font-size:11px; font-weight:700; color:var(--txt2); margin-bottom:6px; }
 .pv-chips { display:flex; flex-wrap:wrap; gap:7px; }
@@ -324,12 +336,23 @@ select option { background:var(--surf); }
 <!-- Header -->
 <div class="hdr">
   <button type="button" class="btn-modo" id="btnModo" onclick="trocarModoPainel()">&#129503; Popup grande</button>
-  <span class="ver">AUTOCRAT 3.1</span>
+  <span class="ver" id="verTxt">AUTOCRAT 3.1</span>
   <h1>&#9881;&#65039; Autocrat Custom</h1>
   <p>Geração e envio automático de documentos</p>
 </div>
 
 <div class="cnt">
+
+  <div class="faixa-off" id="faixaOffline" role="alert">
+    <b>Sem resposta do servidor.</b>
+    <span id="faixaDetalhe"></span>
+    O painel mostra os dados da abertura; Salvar e Executar ficam indisponíveis até a conexão voltar.
+    Ele tenta reconectar sozinho. Se não voltar, feche e reabra pelo menu <b>Autocrat Custom</b>.
+    <div class="fx-btns">
+      <button type="button" onclick="tentarConexaoAgora()">&#8635; Tentar de novo</button>
+      <button type="button" onclick="fecharPainel()">Fechar painel</button>
+    </div>
+  </div>
 
   <!-- Ações rápidas -->
   <div class="top-btns">
@@ -583,6 +606,7 @@ select option { background:var(--surf); }
 <div class="sbar">
   <div class="sdot" id="sdot"></div>
   <span class="stxt" id="stxt">Pronto. Configure os campos e clique em Salvar.</span>
+  <span class="conn" id="conn"></span>
   <button type="button" id="btnRecarregar" onclick="recarregarPainel()" style="display:none;padding:3px 9px;font-size:11px">&#8635; Recarregar</button>
 </div>
 
@@ -603,14 +627,141 @@ select option { background:var(--surf); }
 
 <div id="toast"></div>
 
+<!-- Estado inicial entregue pelo servidor (abas, configuração, rascunho, colunas): o painel abre
+     já preenchido, sem depender de uma chamada ao servidor. Fora do Apps Script o conteúdo
+     abaixo não é JSON válido e o painel usa o caminho de várias chamadas. -->
+<script type="application/json" id="estadoInicial"><?!= estadoJson ?></script>
+
 <script>
 var htmlMode   = false;
 var colsAtivas = [];
 var logTimer   = null;
 
+var BUILD = '20261104-1'; // aparece no cabeçalho: confirma qual versão está rodando
+var origemDados = 'servidor';
+var rascunhoPerdido = null;
+
 window.onload = function() {
-  iniciarPainel(1);
+  document.getElementById('verTxt').textContent = 'AUTOCRAT 3.1 · build ' + BUILD;
+  var est = lerEstadoEmbutido();
+  if (est) { // o servidor já entregou tudo dentro do HTML: nenhuma espera
+    cargaOk = true; origemDados = 'embutidos';
+    try { aplicarEstado(est); }
+    catch (e) { // não deixa perder o rascunho (o servidor já o consumiu) se cair no caminho de reserva
+      rascunhoPerdido = est.rascunho || null;
+      cargaOk = false; origemDados = 'servidor'; iniciarPainel(1);
+    }
+  } else {
+    iniciarPainel(1); // sem estado embutido: busca no servidor (com tentativas)
+  }
+  iniciarVigia();
 };
+
+// Lê o estado que o servidor embutiu na página. Fora do Apps Script (ou se o servidor
+// não conseguiu montá-lo) o conteúdo não é JSON de objeto e devolve null.
+function lerEstadoEmbutido() {
+  try {
+    var el = document.getElementById('estadoInicial');
+    var txt = el ? (el.textContent || '').trim() : '';
+    // JSON válido de objeto começa com "{". Qualquer outra coisa (inclusive o scriptlet cru fora do
+    // Apps Script) é ignorada. Atenção: este arquivo é servido como TEMPLATE; o par de caracteres
+    // que abre um scriptlet não pode aparecer em lugar nenhum, nem em código ou comentário.
+    if (txt.charAt(0) !== '{') return null;
+    var o = JSON.parse(txt);
+    return (o && typeof o === 'object') ? o : null;
+  } catch (e) { return null; }
+}
+
+/* ── vigia de conexão: detecta canal sem resposta, reconecta sozinho e avisa ──
+   conexão: verificando -> ok | reconectando -> offline (continua tentando em silêncio) */
+var conexao = 'verificando';
+var vigiaTimer = null, vigiaId = 0, vigiaTentativas = 0, vigiaMs = null, vigiaDesde = 0;
+var VIGIA_TIMEOUT_MS = 8000;     // espera por resposta a cada ping
+var VIGIA_INTERVALO_MS = 10000;  // pausa entre tentativas
+var VIGIA_MAX = 6;               // tentativas antes de declarar "sem conexão"
+var VIGIA_OFFLINE_MS = 30000;    // ritmo das tentativas silenciosas depois de offline
+var KEEPALIVE_MS = 60000;        // verificação periódica com tudo ok
+
+function iniciarVigia() {
+  vigiaTentativas = 0; vigiaDesde = Date.now();
+  definirConexao('verificando');
+  pingar();
+}
+
+function tentarConexaoAgora() {
+  // uma única falha já volta a "sem conexão" (não repete as 6 tentativas de novo)
+  vigiaTentativas = VIGIA_MAX - 1; vigiaDesde = Date.now();
+  definirConexao('verificando');
+  pingar();
+}
+
+function pingar() {
+  clearTimeout(vigiaTimer);
+  var id = ++vigiaId, t0 = Date.now();
+  vigiaTentativas++;
+  vigiaTimer = setTimeout(function() { if (id === vigiaId) falhaPing(); }, VIGIA_TIMEOUT_MS);
+  // qualquer resposta (até um erro do servidor) prova que o canal está vivo, mesmo de um ping antigo
+  var vivo = function() {
+    vigiaId++; clearTimeout(vigiaTimer);
+    vigiaTentativas = 0;
+    definirConexao('ok', Date.now() - t0);
+    agendarKeepAlive();
+  };
+  google.script.run.withSuccessHandler(vivo).withFailureHandler(vivo).ping();
+}
+
+function agendarKeepAlive() {
+  clearTimeout(vigiaTimer);
+  vigiaTimer = setTimeout(function() {
+    if (logTimer) agendarKeepAlive(); // execução em andamento: o polling de status já prova a conexão
+    else pingar();
+  }, KEEPALIVE_MS);
+}
+
+function falhaPing() {
+  if (vigiaTentativas >= VIGIA_MAX) {
+    definirConexao('offline');
+    vigiaTimer = setTimeout(function() { vigiaTentativas = VIGIA_MAX - 1; pingar(); }, VIGIA_OFFLINE_MS);
+    return;
+  }
+  definirConexao('reconectando');
+  vigiaTimer = setTimeout(pingar, VIGIA_INTERVALO_MS);
+}
+
+function definirConexao(est, ms) {
+  conexao = est;
+  if (ms != null) vigiaMs = ms;
+  atualizarConexaoUI();
+}
+
+function atualizarConexaoUI() {
+  var el = document.getElementById('conn');
+  var faixa = document.getElementById('faixaOffline');
+  var det = document.getElementById('faixaDetalhe');
+  var s = (vigiaMs != null ? ' ' + (vigiaMs / 1000).toFixed(1).replace('.', ',') + ' s' : '');
+  if (el) {
+    var txt = { verificando: 'Verificando…', ok: 'Conectado' + s, reconectando: 'Reconectando…', offline: 'Sem conexão' }[conexao];
+    el.textContent = '● ' + txt + ' · dados ' + origemDados;
+    el.className = 'conn ' + { verificando: 'rec', ok: 'ok', reconectando: 'rec', offline: 'off' }[conexao];
+  }
+  if (faixa) {
+    faixa.style.display = conexao === 'offline' ? 'block' : 'none';
+    if (det) det.textContent = '(' + vigiaTentativas + ' tentativas em ' + Math.round((Date.now() - vigiaDesde) / 1000) + ' s)';
+  }
+}
+
+function servidorIndisponivel() {
+  if (conexao !== 'offline') return false;
+  toast('Sem conexão com o servidor. Aguarde a reconexão ou reabra o painel pelo menu.', 'err');
+  return true;
+}
+
+function fecharPainel() { try { google.script.host.close(); } catch (e) {} }
+
+// Chamada demorada sem resposta: marca a conexão como suspeita e confirma com um ping.
+function suspeitaDeQueda() {
+  if (conexao === 'ok') { definirConexao('reconectando'); vigiaTentativas = 0; pingar(); }
+}
 
 /* ── carregamento inicial: 1 chamada ao servidor, com tempo limite e novas tentativas ── */
 var cargaOk = false, cargaTimer = null;
@@ -639,6 +790,8 @@ function iniciarPainel(tentativa) {
     .withSuccessHandler(function(est) {
       if (cargaOk) return; // outra tentativa já respondeu
       cargaOk = true; clearTimeout(cargaTimer);
+      if (rascunhoPerdido && est && !est.rascunho) est.rascunho = rascunhoPerdido;
+      rascunhoPerdido = null;
       try { aplicarEstado(est); }
       catch (e) { setSt('err', 'Erro ao montar o painel: ' + e.message); mostrarRecarregar(true); }
     })
@@ -766,17 +919,25 @@ function aplicarConfig(c, rasc, colunas) {
 }
 
 function salvar() {
+  if (servidorIndisponivel()) return;
   setSt('ld','Salvando...');
+  // se o servidor não responder em 30 s, avisa (e a resposta tardia ainda será tratada)
+  var tmo = setTimeout(function() {
+    setSt('err','O servidor não respondeu ao salvar. Aguardando...');
+    suspeitaDeQueda();
+  }, 30000);
   google.script.run
     .withSuccessHandler(function(r) {
+      clearTimeout(tmo);
       if (r==='OK'){ setSt('ok','Salvo!'); toast('&#10003; Configurações salvas!','ok'); }
       else         { setSt('err',r);       toast('&#10007; '+r,'err'); }
     })
-    .withFailureHandler(function(e){ setSt('err',e.message); toast('&#10007; '+e.message,'err'); })
+    .withFailureHandler(function(e){ clearTimeout(tmo); setSt('err',e.message); toast('&#10007; '+e.message,'err'); })
     .salvarConfiguracoes(coletarForm());
 }
 
 function executar() {
+  if (servidorIndisponivel()) return;
   if (!confirm('Executar o processamento completo?\nLinhas com "SIM" serão ignoradas.')) return;
   setBusy(true,'run'); setSt('ld','Executando...');
   iniciarLogsRealtime();
@@ -805,6 +966,7 @@ function pararExecucao() {
 }
 
 function testar() {
+  if (servidorIndisponivel()) return;
   setBusy(true,'test'); setSt('ld','Testando 1 linha...');
   iniciarLogsRealtime();
   google.script.run
@@ -1383,6 +1545,7 @@ function atualizarLogsRealtime() {
 }
 
 function limparLogsRealtime() {
+  if (servidorIndisponivel()) return;
   google.script.run
     .withSuccessHandler(function(){ clearLog(); toast('Logs limpos','ok'); })
     .withFailureHandler(function(e){ toast('Erro ao limpar logs: '+e.message,'err'); })
@@ -1681,13 +1844,23 @@ function abrirPreview() {
     pvMostrar(dados, 'Nenhuma aba de dados selecionada: as variáveis aparecem sem substituição.');
     return;
   }
+  if (conexao === 'offline') { // sem servidor: ainda mostra o corpo, sem os dados da planilha
+    pvMostrar(dados, 'Sem conexão com o servidor: preview sem os dados da planilha.');
+    return;
+  }
   document.getElementById('pvTtl').textContent = 'Carregando preview...';
+  var tmoPv = setTimeout(function() { // não deixa o preview preso em "Carregando"
+    pvMostrar(dados, 'O servidor não respondeu: preview sem os dados da planilha.');
+    suspeitaDeQueda();
+  }, 30000);
   google.script.run
     .withSuccessHandler(function(r) {
+      clearTimeout(tmoPv);
       if (!r) { pvMostrar(dados, 'Sem resposta do servidor.'); return; }
       pvMostrar(r);
     })
     .withFailureHandler(function(e) {
+      clearTimeout(tmoPv);
       pvMostrar(dados, 'Falha ao gerar preview: ' + (e && e.message || 'erro desconhecido'));
     })
     .gerarPreviewEmail(aba, corpo, dados.assunto, dados.para, dados.cc, dados.bcc, {
@@ -1721,6 +1894,7 @@ function aplicarModoPainel() {
 }
 
 function trocarModoPainel() {
+  if (servidorIndisponivel()) return;
   if (logTimer) {
     toast('Aguarde a execução terminar (ou pare-a) antes de trocar o modo.', 'err');
     return;

@@ -87,7 +87,11 @@ As variáveis funcionam **em qualquer lugar** do documento: corpo, cabeçalho, r
 
 O botão no canto superior direito do painel alterna entre a **barra lateral** (420px) e um **popup grande** (1100×720, com o formulário centralizado e o editor maior). O popup não bloqueia a planilha. O último modo escolhido fica salvo e é usado por **📋 Abrir Painel**; os itens **📌 Abrir em painel lateral** e **🪟 Abrir em popup grande** do menu abrem direto no modo desejado (use o lateral se o popup abrir em branco). Ao trocar de modo, o que você editou e ainda não salvou é levado para o painel novo (restaurado como rascunho, sem alterar a configuração salva). A troca é bloqueada enquanto uma execução está em andamento.
 
-O painel carrega tudo (abas, configuração, rascunho e colunas) em **uma única chamada** ao servidor. Se o servidor demorar mais de 15 s, o painel tenta de novo sozinho (até 3 vezes) e, se continuar sem resposta, mostra a mensagem "O servidor não respondeu" com o botão **↻ Recarregar** na barra de status.
+O painel **já abre preenchido**: o servidor entrega abas, configuração, rascunho e colunas dentro do próprio HTML, sem depender de uma ida e volta ao servidor para mostrar os dados. Um vigia de conexão confere periodicamente se o servidor responde; se não responder, aparece a faixa **"Sem resposta do servidor"** (Salvar e Executar ficam indisponíveis, sem travar a tela), o painel tenta reconectar sozinho e a faixa some quando a conexão volta. O cabeçalho mostra a versão (`build`) e a barra de status mostra "● Conectado" e o tempo da última verificação, para diagnóstico.
+
+> **Atenção ao editar o `Sidebar.html`:** ele é servido como template do Apps Script, então a sequência de caracteres que abre um scriptlet só pode aparecer na tag `estadoInicial`, nunca em código, comentário ou texto. Isso quebraria a abertura do painel.
+
+Se o painel for aberto sem esses dados embutidos, ele busca tudo em **uma única chamada** ao servidor. Se o servidor demorar mais de 15 s, o painel tenta de novo sozinho (até 3 vezes) e, se continuar sem resposta, mostra a mensagem "O servidor não respondeu" com o botão **↻ Recarregar** na barra de status.
 
 ### 📝 Editor do corpo do e-mail
 
