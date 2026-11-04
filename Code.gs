@@ -227,6 +227,57 @@ function getColunasAba(nomeAba) {
   }
 }
 
+/**
+ * Gera o preview do e-mail usando os dados da primeira linha de dados (linha 2).
+ * Somente leitura: não cria colunas nem altera a planilha.
+ * Usa as mesmas regras do envio real (MAPEAMENTO, <<linha>>, getValues).
+ * @returns {Object} { corpo, assunto, para, cc, bcc, linha, avisos }
+ */
+function gerarPreviewEmail(nomeAba, corpo, assunto, destinatarios, cc, bcc) {
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(nomeAba);
+  if (!sheet) throw new Error('Aba "' + nomeAba + '" não encontrada.');
+
+  var res = {
+    corpo: corpo || '', assunto: assunto || '', para: destinatarios || '',
+    cc: cc || '', bcc: bcc || '', linha: 0, avisos: []
+  };
+
+  var ultimaCol = sheet.getLastColumn();
+  if (sheet.getLastRow() < 2 || ultimaCol < 1) {
+    res.avisos.push('A aba não tem dados na linha 2: variáveis sem substituição.');
+    return res;
+  }
+
+  var dados = sheet.getRange(1, 1, 2, ultimaCol).getValues();
+  var cabecalhos = dados[0].map(function(h) { return h ? h.toString().trim() : ''; });
+  var valores = construirMapaValores(cabecalhos, dados[1]);
+  valores['linha'] = 2;
+  var mapeamento = carregarMapeamento();
+
+  // Avisos: variáveis inexistentes ou vazias na linha 2
+  var textos = [res.corpo, res.assunto, res.para, res.cc, res.bcc].join('\n');
+  var regex = /<<([^>]+)>>/g, m, vistos = {};
+  while ((m = regex.exec(textos)) !== null) {
+    var completa = m[0], nome = m[1].trim();
+    if (vistos[completa]) continue;
+    vistos[completa] = true;
+    var coluna = (mapeamento && mapeamento[completa]) ? mapeamento[completa] : nome;
+    if (valores[coluna] === undefined) {
+      res.avisos.push(completa + ' não existe na aba');
+    } else if (valores[coluna].toString().trim() === '') {
+      res.avisos.push(completa + ' está vazia na linha 2');
+    }
+  }
+
+  res.corpo   = substituirVariaveis(res.corpo,   valores, mapeamento);
+  res.assunto = substituirVariaveis(res.assunto, valores, mapeamento);
+  res.para    = substituirVariaveis(res.para,    valores, mapeamento);
+  res.cc      = substituirVariaveis(res.cc,      valores, mapeamento);
+  res.bcc     = substituirVariaveis(res.bcc,     valores, mapeamento);
+  res.linha   = 2;
+  return res;
+}
+
 
 // ─────────────────────────────────────────────
 // 4. EXTRAÇÃO DE ID DO GOOGLE DRIVE

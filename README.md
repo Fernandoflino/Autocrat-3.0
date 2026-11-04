@@ -83,6 +83,16 @@ As variáveis funcionam **em qualquer lugar** do documento: corpo, cabeçalho, r
 
 ---
 
+### ✍️ Autocomplete de variáveis
+
+Nos campos Destinatários, CC, CCO, Assunto, Nome do Arquivo, Anexo por Linha e no Corpo do E-mail, comece a digitar `<<` (ou apenas as primeiras letras do nome da coluna) e uma lista suspensa mostra as colunas da primeira linha da aba de dados (mais `<<linha>>`). Use ↑/↓ e **Enter/Tab** (ou clique) para escolher e **Esc** para fechar. É preciso ter a aba de dados selecionada.
+
+### 👁 Preview do e-mail
+
+No editor do corpo, o botão **Preview** mostra o e-mail renderizado, com Para/CC/CCO/Assunto, usando os dados da **linha 2** da planilha (a primeira linha de dados). Variáveis inexistentes ou vazias são listadas em um aviso. O preview não altera a planilha.
+
+---
+
 ## 🗺️ Aba MAPEAMENTO (Opcional)
 
 Se os nomes das variáveis no template forem diferentes dos cabeçalhos da planilha, use a aba **MAPEAMENTO**:

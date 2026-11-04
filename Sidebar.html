@@ -201,6 +201,37 @@ select option { background:var(--surf); }
 .pill:hover { background:rgba(124,92,252,.28); }
 .pill-empty { font-size:11px; color:var(--txt2); }
 
+/* Autocomplete de variáveis (lista flutuante) */
+#acList {
+  position:fixed; display:none; z-index:50;
+  background:var(--surf2); border:1px solid var(--acc2); border-radius:7px;
+  box-shadow:0 8px 24px rgba(0,0,0,.45);
+  max-height:190px; overflow-y:auto; padding:3px; min-width:180px;
+}
+.ac-it {
+  display:block; padding:5px 8px; border-radius:4px; cursor:pointer;
+  font-size:12px; color:var(--txt); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.ac-it b { color:var(--acc2); font-weight:700; }
+.ac-it.sel, .ac-it:hover { background:rgba(124,92,252,.28); }
+.ac-hint { padding:6px 8px; font-size:11px; color:var(--txt2); }
+
+/* Preview do e-mail */
+.tb-b.prev-b { color:var(--ok); font-weight:700; font-size:11px; }
+#pvOverlay {
+  position:fixed; inset:0; z-index:60; display:none;
+  background:rgba(8,10,16,.82); padding:10px; overflow:auto;
+}
+#pvOverlay.show { display:block; }
+.pv-box { background:var(--surf); border:1px solid var(--bord); border-radius:var(--r); display:flex; flex-direction:column; min-height:calc(100vh - 20px); }
+.pv-head { display:flex; justify-content:space-between; align-items:center; padding:9px 12px; border-bottom:1px solid var(--bord); }
+.pv-ttl { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.4px; color:var(--txt2); }
+.pv-x { padding:4px 9px; font-size:12px; background:var(--surf2); color:var(--txt2); border:1px solid var(--bord); }
+.pv-meta { padding:8px 12px; font-size:11px; color:var(--txt2); line-height:1.6; border-bottom:1px solid var(--bord); word-break:break-word; }
+.pv-meta b { color:var(--txt); }
+.pv-warn { margin:8px 12px 0; padding:6px 9px; border:1px solid var(--warn); border-radius:6px; color:var(--warn); font-size:11px; line-height:1.5; display:none; }
+.pv-frame { flex:1; margin:10px 12px 12px; border:0; border-radius:6px; background:#fff; min-height:340px; width:calc(100% - 24px); }
+
 /* Log */
 .log {
   display:none; background:var(--bg); border:1px solid var(--bord);
@@ -417,6 +448,7 @@ select option { background:var(--surf); }
 
             <button type="button" class="tb-b var-b" title="Inserir variável" onclick="togVP()">&laquo;&raquo;</button>
             <button type="button" class="tb-b html-b" id="btnHTML" title="Editar HTML bruto" onclick="togHTML()">HTML</button>
+            <button type="button" class="tb-b prev-b" id="btnPrev" title="Visualizar o layout do e-mail com os dados da 1ª linha" onclick="abrirPreview()">&#128065; Preview</button>
           </div>
 
           <textarea class="rte-area" id="rteArea"
@@ -512,6 +544,20 @@ select option { background:var(--surf); }
 <div class="sbar">
   <div class="sdot" id="sdot"></div>
   <span class="stxt" id="stxt">Pronto. Configure os campos e clique em Salvar.</span>
+</div>
+
+<div id="acList"></div>
+
+<div id="pvOverlay">
+  <div class="pv-box">
+    <div class="pv-head">
+      <span class="pv-ttl" id="pvTtl">Preview do e-mail</span>
+      <button type="button" class="pv-x" onclick="fecharPreview()">Fechar &#10005;</button>
+    </div>
+    <div class="pv-meta" id="pvMeta"></div>
+    <div class="pv-warn" id="pvWarn"></div>
+    <iframe class="pv-frame" id="pvFrame" sandbox=""></iframe>
+  </div>
 </div>
 
 <div id="toast"></div>
@@ -970,6 +1016,216 @@ function limparLogsRealtime() {
     .withFailureHandler(function(e){ toast('Erro ao limpar logs: '+e.message,'err'); })
     .limparLogsRealtime();
 }
+
+/* ═══════════════════════════════════════════════
+   AUTOCOMPLETE DE VARIÁVEIS
+   ═══════════════════════════════════════════════ */
+var AC_IDS = ['destinatarios','cc','bcc','assunto','nomeArquivo','anexoPorLinha','rteArea','corpoEmail'];
+var acEl = null, acItens = [], acSel = 0, acCtx = null;
+
+/* ── funções puras (testáveis fora do navegador) ── */
+function acNorm(s) {
+  s = String(s == null ? '' : s).toLowerCase();
+  return s.normalize ? s.normalize('NFD').replace(/[̀-ͯ]/g, '') : s;
+}
+
+// Descobre o trecho que o usuário está digitando antes do cursor.
+// 1) depois de "<<" sem ">>" ainda; 2) ou uma palavra de 2+ caracteres.
+function acExtrairTermo(texto, pos) {
+  var antes = String(texto || '').substring(0, pos);
+  var m = /<<([^<>]*)$/.exec(antes);
+  if (m) return { inicio: m.index, termo: m[1] };
+  m = /([A-Za-z0-9_À-ÿ]{2,})$/.exec(antes);
+  if (m) return { inicio: m.index, termo: m[1] };
+  return null;
+}
+
+// Colunas que combinam com o termo: começam com ele primeiro, depois as que contêm.
+function acFiltrar(cols, termo) {
+  var t = acNorm(termo), ini = [], meio = [], vistos = {};
+  (cols || []).forEach(function(c) {
+    if (!c || c === 'Enviado' || vistos[c]) return;
+    vistos[c] = true;
+    var n = acNorm(c), i = n.indexOf(t);
+    if (i === 0) ini.push(c); else if (i > 0) meio.push(c);
+  });
+  return ini.concat(meio);
+}
+
+// Troca o trecho digitado por <<Coluna>>; não duplica um ">>" que já existia à frente.
+function acAplicar(texto, pos, inicio, coluna) {
+  texto = String(texto || '');
+  var depois = texto.substring(pos);
+  if (depois.substring(0, 2) === '>>') depois = depois.substring(2);
+  var ins = '<<' + coluna + '>>';
+  return { texto: texto.substring(0, inicio) + ins + depois, pos: inicio + ins.length };
+}
+
+/* ── componente de UI ── */
+function acVariaveis() { return colsAtivas.concat(['linha']); }
+
+function acFechar() {
+  if (acEl) acEl.style.display = 'none';
+  acItens = []; acCtx = null;
+}
+
+function acAberto() { return !!(acEl && acEl.style.display === 'block'); }
+
+function acDesenhar() {
+  acEl.innerHTML = '';
+  if (!acItens.length) {
+    var h = document.createElement('div');
+    h.className = 'ac-hint';
+    h.textContent = colsAtivas.length ? 'Nenhuma variável encontrada' : 'Selecione a aba de dados para ver as variáveis';
+    acEl.appendChild(h);
+    return;
+  }
+  var termo = acCtx ? acNorm(acCtx.termo) : '';
+  acItens.forEach(function(col, i) {
+    var d = document.createElement('div');
+    d.className = 'ac-it' + (i === acSel ? ' sel' : '');
+    var n = acNorm(col), p = termo ? n.indexOf(termo) : -1;
+    if (p >= 0 && termo.length) {
+      d.appendChild(document.createTextNode('<<' + col.substring(0, p)));
+      var b = document.createElement('b');
+      b.textContent = col.substring(p, p + termo.length);
+      d.appendChild(b);
+      d.appendChild(document.createTextNode(col.substring(p + termo.length) + '>>'));
+    } else {
+      d.textContent = '<<' + col + '>>';
+    }
+    d.onmousedown = function(ev) { ev.preventDefault(); acEscolher(i); };
+    acEl.appendChild(d);
+  });
+  var s = acEl.querySelector('.sel');
+  if (s && s.scrollIntoView) s.scrollIntoView({ block: 'nearest' });
+}
+
+function acPosicionar(campo) {
+  var r = campo.getBoundingClientRect();
+  acEl.style.width = Math.max(180, Math.min(r.width, window.innerWidth - 16)) + 'px';
+  acEl.style.left = Math.max(4, Math.min(r.left, window.innerWidth - 184)) + 'px';
+  var h = Math.min(190, acEl.scrollHeight || 190);
+  var abaixo = window.innerHeight - r.bottom;
+  if (abaixo >= h + 8 || abaixo >= r.top) { acEl.style.top = (r.bottom + 2) + 'px'; acEl.style.bottom = 'auto'; }
+  else { acEl.style.top = 'auto'; acEl.style.bottom = (window.innerHeight - r.top + 2) + 'px'; }
+}
+
+function acAtualizar(campo) {
+  var ctx = acExtrairTermo(campo.value, campo.selectionStart);
+  if (!ctx) { acFechar(); return; }
+  var itens = acFiltrar(acVariaveis(), ctx.termo);
+  var comColchetes = campo.value.substr(ctx.inicio, 2) === '<<';
+  // Sem "<<" só abre se houver correspondência (evita ruído ao digitar e-mails)
+  if (!comColchetes && !itens.length) { acFechar(); return; }
+  if (!acAberto() || !acCtx || acCtx.campo !== campo || acCtx.inicio !== ctx.inicio) acSel = 0;
+  acCtx = { campo: campo, inicio: ctx.inicio, termo: ctx.termo };
+  acItens = itens;
+  if (acSel >= acItens.length) acSel = 0;
+  acEl.style.display = 'block';
+  acDesenhar();
+  acPosicionar(campo);
+}
+
+function acEscolher(i) {
+  if (!acCtx || !acItens[i]) return;
+  var campo = acCtx.campo;
+  var r = acAplicar(campo.value, campo.selectionStart, acCtx.inicio, acItens[i]);
+  campo.value = r.texto;
+  campo.selectionStart = campo.selectionEnd = r.pos;
+  acFechar();
+  campo.focus();
+}
+
+function acIniciar() {
+  acEl = document.getElementById('acList');
+  AC_IDS.forEach(function(id) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    el.setAttribute('autocomplete', 'off');
+    el.addEventListener('input', function() { acAtualizar(el); });
+    el.addEventListener('blur', function() { setTimeout(acFechar, 120); });
+  });
+  document.addEventListener('keydown', function(ev) {
+    if (!acAberto() || !acItens.length) {
+      if (acAberto() && ev.key === 'Escape') { acFechar(); ev.preventDefault(); }
+      return;
+    }
+    var k = ev.key, usado = true;
+    if (k === 'ArrowDown') acSel = (acSel + 1) % acItens.length;
+    else if (k === 'ArrowUp') acSel = (acSel - 1 + acItens.length) % acItens.length;
+    else if (k === 'Enter' || k === 'Tab') { acEscolher(acSel); }
+    else if (k === 'Escape') acFechar();
+    else usado = false;
+    if (usado) {
+      ev.preventDefault(); ev.stopPropagation();
+      if (acAberto()) acDesenhar();
+    }
+  }, true);
+  window.addEventListener('scroll', acFechar, true);
+  window.addEventListener('resize', acFechar);
+}
+
+/* ═══════════════════════════════════════════════
+   PREVIEW DO LAYOUT DO E-MAIL
+   ═══════════════════════════════════════════════ */
+function pvDoc(corpo) {
+  return '<!doctype html><html><head><meta charset="utf-8"></head>' +
+    '<body style="margin:14px;font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#222;background:#fff">' +
+    (corpo || '') + '</body></html>';
+}
+
+function pvMostrar(d, aviso) {
+  var meta = document.getElementById('pvMeta');
+  meta.innerHTML = '';
+  [['Para', d.para], ['CC', d.cc], ['CCO', d.bcc], ['Assunto', d.assunto]].forEach(function(p) {
+    if (!p[1]) return;
+    var l = document.createElement('div');
+    var b = document.createElement('b'); b.textContent = p[0] + ': ';
+    l.appendChild(b); l.appendChild(document.createTextNode(p[1]));
+    meta.appendChild(l);
+  });
+  meta.style.display = meta.childNodes.length ? 'block' : 'none';
+  var w = document.getElementById('pvWarn');
+  var avisos = (d.avisos || []).slice();
+  if (aviso) avisos.unshift(aviso);
+  w.textContent = avisos.join('  •  ');
+  w.style.display = avisos.length ? 'block' : 'none';
+  document.getElementById('pvFrame').srcdoc = pvDoc(d.corpo);
+  document.getElementById('pvTtl').textContent = d.linha
+    ? 'Preview — dados da linha ' + d.linha : 'Preview — sem dados (variáveis cruas)';
+}
+
+function abrirPreview() {
+  var corpo = getCorpo();
+  var dados = { corpo: corpo, assunto: gf('assunto'), para: gf('destinatarios'), cc: gf('cc'), bcc: gf('bcc') };
+  document.getElementById('pvOverlay').classList.add('show');
+  var aba = gf('nomeAba');
+  if (!aba) {
+    pvMostrar(dados, 'Nenhuma aba de dados selecionada: as variáveis aparecem sem substituição.');
+    return;
+  }
+  document.getElementById('pvTtl').textContent = 'Carregando preview...';
+  google.script.run
+    .withSuccessHandler(function(r) {
+      if (!r) { pvMostrar(dados, 'Sem resposta do servidor.'); return; }
+      pvMostrar(r);
+    })
+    .withFailureHandler(function(e) {
+      pvMostrar(dados, 'Falha ao gerar preview: ' + (e && e.message || 'erro desconhecido'));
+    })
+    .gerarPreviewEmail(aba, corpo, dados.assunto, dados.para, dados.cc, dados.bcc);
+}
+
+function fecharPreview() {
+  document.getElementById('pvOverlay').classList.remove('show');
+  document.getElementById('pvFrame').srcdoc = '';
+}
+
+document.addEventListener('DOMContentLoaded', acIniciar);
+document.addEventListener('keydown', function(ev) {
+  if (ev.key === 'Escape' && document.getElementById('pvOverlay').classList.contains('show')) fecharPreview();
+});
 </script>
 </body>
 </html>
