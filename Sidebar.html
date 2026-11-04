@@ -167,16 +167,25 @@ select option { background:var(--surf); }
   width:100%; height:100%; padding:0; border:none;
 }
 
-/* editor textarea */
+/* editor visual (contenteditable) — mesmo estilo base do preview (Arial 14px #222) */
 .rte-area {
   width:100%; display:block;
-  background:#ffffff; color:#1a1a2e;
+  background:#ffffff; color:#222222;
   border:none; outline:none;
-  font:13px/1.6 Arial,sans-serif;
+  font:14px/1.5 Arial,Helvetica,sans-serif;
   padding:10px 12px;
   min-height:140px; max-height:320px;
-  resize:vertical;
+  overflow:auto; white-space:normal; word-break:break-word;
+  cursor:text;
 }
+.rte-area:focus { box-shadow:inset 0 0 0 2px rgba(79,124,255,.35); }
+.rte-area:empty:before { content:attr(data-placeholder); color:#9aa0b5; pointer-events:none; }
+.rte-area a { color:#1a55c8; text-decoration:underline; }
+.rte-area img { max-width:100%; height:auto; }
+.rte-area ul, .rte-area ol { margin:0 0 0 22px; padding:0; }
+.tb-b.act { background:rgba(79,124,255,.28); border-color:var(--acc); color:#fff; }
+.tb.html-mode .tb-b:not(.var-b):not(.html-b):not(.prev-b),
+.tb.html-mode .tb-clr { opacity:.35; pointer-events:none; }
 
 /* raw HTML textarea */
 .rte-raw {
@@ -413,8 +422,8 @@ select option { background:var(--surf); }
             <select class="tb-sel tb-sel-sm" id="tbSize" title="Tamanho" onchange="applySize(this.value)">
               <option value="8">8</option>
               <option value="10">10</option>
-              <option value="12" selected>12</option>
-              <option value="14">14</option>
+              <option value="12">12</option>
+              <option value="14" selected>14</option>
               <option value="16">16</option>
               <option value="18">18</option>
               <option value="24">24</option>
@@ -423,10 +432,10 @@ select option { background:var(--surf); }
 
             <div class="tb-div"></div>
 
-            <button type="button" class="tb-b" title="Negrito (Ctrl+B)" onclick="wrapTag('b')"><b>B</b></button>
-            <button type="button" class="tb-b" title="Itálico (Ctrl+I)" onclick="wrapTag('i')"><i>I</i></button>
-            <button type="button" class="tb-b" title="Sublinhado (Ctrl+U)" onclick="wrapTag('u')"><u>U</u></button>
-            <button type="button" class="tb-b" title="Tachado" onclick="wrapTag('s')"><s>S</s></button>
+            <button type="button" class="tb-b" data-cmd="bold" title="Negrito (Ctrl+B)" onclick="fmt('bold')"><b>B</b></button>
+            <button type="button" class="tb-b" data-cmd="italic" title="Itálico (Ctrl+I)" onclick="fmt('italic')"><i>I</i></button>
+            <button type="button" class="tb-b" data-cmd="underline" title="Sublinhado (Ctrl+U)" onclick="fmt('underline')"><u>U</u></button>
+            <button type="button" class="tb-b" data-cmd="strikeThrough" title="Tachado" onclick="fmt('strikeThrough')"><s>S</s></button>
 
             <div class="tb-div"></div>
 
@@ -444,19 +453,19 @@ select option { background:var(--surf); }
 
             <div class="tb-div"></div>
 
-            <button type="button" class="tb-b" title="Alinhar esquerda" onclick="wrapDiv('left')">&#8592;&#9776;</button>
-            <button type="button" class="tb-b" title="Centralizar" onclick="wrapDiv('center')">&#9632;</button>
-            <button type="button" class="tb-b" title="Alinhar direita" onclick="wrapDiv('right')">&#9776;&#8594;</button>
+            <button type="button" class="tb-b" data-cmd="justifyLeft" title="Alinhar esquerda" onclick="fmt('justifyLeft',null,true)">&#8592;&#9776;</button>
+            <button type="button" class="tb-b" data-cmd="justifyCenter" title="Centralizar" onclick="fmt('justifyCenter',null,true)">&#9632;</button>
+            <button type="button" class="tb-b" data-cmd="justifyRight" title="Alinhar direita" onclick="fmt('justifyRight',null,true)">&#9776;&#8594;</button>
 
             <div class="tb-div"></div>
 
-            <button type="button" class="tb-b" title="Lista marcadores" onclick="wrapList('ul')">&#8226;&#9776;</button>
-            <button type="button" class="tb-b" title="Lista numerada" onclick="wrapList('ol')">1&#9776;</button>
+            <button type="button" class="tb-b" data-cmd="insertUnorderedList" title="Lista marcadores" onclick="fmt('insertUnorderedList')">&#8226;&#9776;</button>
+            <button type="button" class="tb-b" data-cmd="insertOrderedList" title="Lista numerada" onclick="fmt('insertOrderedList')">1&#9776;</button>
 
             <div class="tb-div"></div>
 
             <button type="button" class="tb-b" title="Inserir link" onclick="insLink()">&#128279;</button>
-            <button type="button" class="tb-b" title="Remover tags HTML" onclick="stripTags()">&#10006;f</button>
+            <button type="button" class="tb-b" title="Limpar formatação" onclick="limparFormat()">&#10006;f</button>
 
             <div class="tb-div"></div>
 
@@ -465,9 +474,9 @@ select option { background:var(--surf); }
             <button type="button" class="tb-b prev-b" id="btnPrev" title="Visualizar o layout do e-mail com os dados da 1ª linha" onclick="abrirPreview()">&#128065; Preview</button>
           </div>
 
-          <textarea class="rte-area" id="rteArea"
-            placeholder="Olá &lt;&lt;NOME&gt;&gt;, segue em anexo..."
-            onkeydown="rteKey(event)"></textarea>
+          <div class="rte-area" id="rteArea" contenteditable="true" spellcheck="true"
+            role="textbox" aria-multiline="true" aria-label="Corpo do e-mail"
+            data-placeholder="Olá &lt;&lt;NOME&gt;&gt;, segue em anexo..."></div>
 
           <textarea class="rte-raw" id="corpoEmail"
             placeholder="Cole ou edite o HTML diretamente aqui..."></textarea>
@@ -744,116 +753,370 @@ function coletarForm() {
 function gf(id) { var e=document.getElementById(id); return e?e.value.trim():''; }
 function sf(id,v){ var e=document.getElementById(id); if(e&&v!=null) e.value=v; }
 
+/* ═══════════════════════════════════════════════
+   EDITOR VISUAL DO CORPO DO E-MAIL (contenteditable)
+   O valor salvo continua sendo uma string HTML com <<Variavel>> literal.
+   ═══════════════════════════════════════════════ */
+var rteState  = { orig: '', editado: false };
+var rteRange  = null;
+var rteSizePx = 14;
+
+function ed()    { return document.getElementById('rteArea'); }
+function rawTA() { return document.getElementById('corpoEmail'); }
+function activeTA() { return rawTA(); } // só a textarea do modo HTML
+
+function rteEsc(s) {
+  return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/"/g,'&quot;')
+    .replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+/* ── variáveis <<X>> <-> editor (funções puras) ── */
+// <<X>> solto em innerHTML seria lido como tag; vira texto escapado.
+function varsParaEditor(html) {
+  return String(html == null ? '' : html).replace(/<<([^<>]*)>>/g, '&lt;&lt;$1&gt;&gt;');
+}
+
+function rteDecodeNome(s) {
+  return s.replace(/<[^>]*>/g, '')
+          .replace(/&nbsp;| /g, ' ')
+          .replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+          .replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+          .replace(/&amp;/g, '&');
+}
+
+// Desfaz a troca: remove formatação que partiu a variável e decodifica entidades no nome.
+function varsDoEditor(html) {
+  return String(html == null ? '' : html).replace(
+    /&lt;&lt;((?:(?!&lt;&lt;|&gt;&gt;)[\s\S]){1,160}?)&gt;&gt;/g,
+    function(m, interior) {
+      var nome = rteDecodeNome(interior);
+      if (!nome.replace(/\s/g, '')) return m;
+      return '<<' + nome + '>>';
+    });
+}
+
+// HTML que o editor visual não representa fielmente: fica no modo HTML.
+function rteExigeHtml(html) {
+  // tira as variáveis antes: "<<Link>>" não pode ser lido como a tag <link>
+  var h = String(html || '').replace(/<<[^<>]*>>/g, '');
+  return /<(style|html|head|body|script|meta|link|title)\b|<!--|<o:|mso-|<table[^>]*(bgcolor|class)\s*=/i.test(h);
+}
+
+/* ── sanitizador por lista de permissões (cria nós novos; sem reatribuir innerHTML) ── */
+var RTE_OK = {}, RTE_DROP = {}, RTE_ATTR = {}, RTE_CSS = {};
+// atributos sem efeito visual: descartar não conta como perda de conteúdo
+var RTE_NEUTRO = { lang: 1, dir: 1, rel: 1, id: 1, role: 1, spellcheck: 1, translate: 1 };
+('a b strong i em u s strike del br p div span ul ol li img table thead tbody tfoot tr td th ' +
+ 'h1 h2 h3 h4 h5 h6 font blockquote hr sub sup pre code center small big').split(' ')
+  .forEach(function(t) { RTE_OK[t] = 1; });
+('script style iframe object embed link meta svg math form input button base noscript template ' +
+ 'textarea select option title head frame frameset applet audio video source canvas').split(' ')
+  .forEach(function(t) { RTE_DROP[t] = 1; });
+('href src alt style width height align border cellpadding cellspacing colspan rowspan valign ' +
+ 'bgcolor color face size target title').split(' ')
+  .forEach(function(t) { RTE_ATTR[t] = 1; });
+('color background-color background font-family font-size font-weight font-style text-decoration ' +
+ 'text-align line-height margin margin-top margin-bottom margin-left margin-right padding ' +
+ 'padding-top padding-bottom padding-left padding-right width height border border-top ' +
+ 'border-bottom border-left border-right border-collapse vertical-align text-indent ' +
+ 'letter-spacing white-space').split(' ')
+  .forEach(function(t) { RTE_CSS[t] = 1; });
+
+function rteEstiloSeguro(css, info) {
+  var out = [];
+  String(css || '').split(';').forEach(function(d) {
+    var i = d.indexOf(':'); if (i < 0) return;
+    var p = d.substring(0, i).trim().toLowerCase(), v = d.substring(i + 1).trim();
+    if (!RTE_CSS[p] || !v ||
+        /url\s*\(|expression|javascript|behavior|@import|\\|<|>/i.test(v)) {
+      if (info) info.d++; // declaração descartada
+      return;
+    }
+    out.push(p + ':' + v);
+  });
+  return out.join(';');
+}
+
+function rteUrlOk(attr, v) {
+  v = String(v || '').trim();
+  if (/^<<[^<>]+>>([\/?#][^\s<>"]*)?$/.test(v)) return true; // variável (+ caminho/consulta)
+  if (attr === 'href') return /^(https?:\/\/|mailto:|tel:|#)/i.test(v);
+  return /^https?:\/\//i.test(v) || /^data:image\/(png|jpeg|gif);base64,[a-z0-9+\/=]+$/i.test(v);
+}
+
+function rteLimpar(src, dest, st) {
+  for (var n = src.firstChild; n; n = n.nextSibling) {
+    if (n.nodeType === 3) { dest.appendChild(document.createTextNode(n.data)); continue; }
+    if (n.nodeType !== 1) continue; // comentários etc.
+    var tag = n.nodeName.toLowerCase();
+    if (RTE_DROP[tag]) { st.removidos++; continue; }
+    if (!RTE_OK[tag]) { st.removidos++; rteLimpar(n, dest, st); continue; } // desembrulha
+    var el = document.createElement(tag);
+    for (var i = 0; i < n.attributes.length; i++) {
+      var a = n.attributes[i], nm = a.name.toLowerCase(), val = a.value;
+      if (nm.indexOf('on') === 0) { st.removidos++; continue; }
+      if (!RTE_ATTR[nm]) { if (!RTE_NEUTRO[nm]) st.removidos++; continue; }
+      if ((nm === 'href' || nm === 'src') && !rteUrlOk(nm, val)) { st.removidos++; continue; }
+      if (nm === 'style') {
+        var info = { d: 0 };
+        val = rteEstiloSeguro(val, info);
+        st.removidos += info.d;
+        if (!val) continue;
+      }
+      if (nm === 'target' && val !== '_blank') continue;
+      el.setAttribute(nm, val);
+    }
+    if (tag === 'img' && !el.getAttribute('src')) { st.removidos++; continue; } // imagem sem origem válida
+    rteLimpar(n, el, st);
+    dest.appendChild(el);
+  }
+}
+
+function rteSanitizar(html) {
+  var doc = new DOMParser().parseFromString(
+    '<!doctype html><html><body>' + html + '</body></html>', 'text/html');
+  var frag = document.createDocumentFragment(), st = { removidos: 0 };
+  rteLimpar(doc.body, frag, st);
+  return { frag: frag, removidos: st.removidos };
+}
+
+/* ── carregar / ler o conteúdo ── */
+function rteCarregar(html) {
+  var e = ed();
+  e.innerHTML = '';
+  rteRange = null;
+  if (!String(html || '').replace(/\s/g, '')) return 0; // só espaços: mantém o placeholder
+  var r = rteSanitizar(varsParaEditor(html));
+  e.appendChild(r.frag);
+  rteRange = null;
+  return r.removidos;
+}
+
+function rteSerializar() {
+  var c = ed().cloneNode(true);
+  var spans = c.querySelectorAll('span');
+  for (var i = spans.length - 1; i >= 0; i--) { // span sem atributo não faz nada
+    var s = spans[i];
+    if (!s.attributes.length) {
+      while (s.firstChild) s.parentNode.insertBefore(s.firstChild, s);
+      s.parentNode.removeChild(s);
+    }
+  }
+  var h = varsDoEditor(c.innerHTML);
+  // quebra de linha depois de cada sequência de <br> (ex.: "<br><br>\n"), só para ler no modo HTML
+  return /<pre\b/i.test(h) ? h : h.replace(/((?:<br>)+)(?!\n|<br>)/gi, '$1\n');
+}
+
+// Se o usuário não editou no modo visual, devolve o HTML original intacto.
 function getCorpo() {
-  if (htmlMode) return document.getElementById('corpoEmail').value;
-  return document.getElementById('rteArea').value;
+  if (htmlMode) return rawTA().value;
+  if (!rteState.editado) return rteState.orig;
+  return rteSerializar();
 }
+
 function setCorpo(v) {
-  document.getElementById('rteArea').value    = v||'';
-  document.getElementById('corpoEmail').value = v||'';
-}
-
-function wrapTag(tag) {
-  var ta = activeTA();
-  var s = ta.selectionStart, e = ta.selectionEnd;
-  var sel = ta.value.substring(s,e);
-  var rep = '<'+tag+'>'+sel+'</'+tag+'>';
-  ta.value = ta.value.substring(0,s)+rep+ta.value.substring(e);
-  ta.selectionStart = s+tag.length+2;
-  ta.selectionEnd   = s+tag.length+2+sel.length;
-  ta.focus();
-}
-
-function applyFont(font) {
-  var ta=activeTA(), s=ta.selectionStart, e=ta.selectionEnd;
-  var sel=ta.value.substring(s,e); if(!sel) return;
-  var r='<span style="font-family:'+font+'">'+sel+'</span>';
-  ta.value=ta.value.substring(0,s)+r+ta.value.substring(e); ta.focus();
-}
-
-function applySize(size) {
-  var ta=activeTA(), s=ta.selectionStart, e=ta.selectionEnd;
-  var sel=ta.value.substring(s,e); if(!sel) return;
-  var r='<span style="font-size:'+size+'px">'+sel+'</span>';
-  ta.value=ta.value.substring(0,s)+r+ta.value.substring(e); ta.focus();
-}
-
-function applyColor(prop,color,barId) {
-  document.getElementById(barId).style.background=color;
-  var ta=activeTA(), s=ta.selectionStart, e=ta.selectionEnd;
-  var sel=ta.value.substring(s,e); if(!sel) return;
-  var r='<span style="'+prop+':'+color+'">'+sel+'</span>';
-  ta.value=ta.value.substring(0,s)+r+ta.value.substring(e); ta.focus();
-}
-
-function wrapDiv(align) {
-  var ta=activeTA(), s=ta.selectionStart, e=ta.selectionEnd;
-  var sel=ta.value.substring(s,e)||'';
-  var r='<div style="text-align:'+align+'">'+sel+'</div>';
-  ta.value=ta.value.substring(0,s)+r+ta.value.substring(e); ta.focus();
-}
-
-function wrapList(type) {
-  var ta=activeTA(), s=ta.selectionStart, e=ta.selectionEnd;
-  var sel=ta.value.substring(s,e)||'Item';
-  var items=sel.split('\n').map(function(l){ return '<li>'+l+'</li>'; }).join('');
-  var r='<'+type+'>'+items+'</'+type+'>';
-  ta.value=ta.value.substring(0,s)+r+ta.value.substring(e); ta.focus();
-}
-
-function insLink() {
-  var url=prompt('URL do link:','https://'); if(!url) return;
-  var ta=activeTA(), s=ta.selectionStart, e=ta.selectionEnd;
-  var sel=ta.value.substring(s,e)||url;
-  var r='<a href="'+url+'">'+sel+'</a>';
-  ta.value=ta.value.substring(0,s)+r+ta.value.substring(e); ta.focus();
-}
-
-function stripTags() {
-  var ta=activeTA(), s=ta.selectionStart, e=ta.selectionEnd;
-  if (s===e) { ta.value=ta.value.replace(/<[^>]+>/g,''); ta.focus(); return; }
-  var sel=ta.value.substring(s,e).replace(/<[^>]+>/g,'');
-  ta.value=ta.value.substring(0,s)+sel+ta.value.substring(e);
-  ta.selectionStart=s; ta.selectionEnd=s+sel.length; ta.focus();
-}
-
-function activeTA() {
-  return document.getElementById(htmlMode?'corpoEmail':'rteArea');
-}
-
-function rteKey(e) {
-  if (e.ctrlKey||e.metaKey) {
-    if (e.key==='b'){ e.preventDefault(); wrapTag('b'); return; }
-    if (e.key==='i'){ e.preventDefault(); wrapTag('i'); return; }
-    if (e.key==='u'){ e.preventDefault(); wrapTag('u'); return; }
+  v = v || '';
+  rteState = { orig: v, editado: false };
+  rawTA().value = v;
+  var precisaHtml = rteExigeHtml(v);
+  if (!precisaHtml) precisaHtml = rteCarregar(v) > 0;
+  if (precisaHtml) {
+    ed().innerHTML = '';
+    if (!htmlMode) aplicarModo(true);
+    toast('Este e-mail tem HTML avançado: aberto no modo HTML para não perder nada.', 'ok');
   }
-  if (e.key==='Enter' && !htmlMode) {
-    e.preventDefault();
-    var ta = document.getElementById('rteArea');
-    var s = ta.selectionStart, en = ta.selectionEnd;
-    var ins = '<br>\n';
-    ta.value = ta.value.substring(0, s) + ins + ta.value.substring(en);
-    ta.selectionStart = ta.selectionEnd = s + ins.length;
-  }
+}
+
+function aplicarModo(on) {
+  htmlMode = on;
+  var vis = ed(), raw = rawTA();
+  vis.style.display = on ? 'none' : 'block';
+  raw.style.display = on ? 'block' : 'none';
+  var badge = document.getElementById('rteBadge');
+  badge.textContent = on ? 'HTML' : 'Visual';
+  badge.classList.toggle('html', on);
+  document.getElementById('btnHTML').classList.toggle('on', on);
+  var tb = document.querySelector('.tb');
+  if (tb) tb.classList.toggle('html-mode', on);
+  var f = document.getElementById('tbFont'), s = document.getElementById('tbSize');
+  if (f) f.disabled = on;
+  if (s) s.disabled = on;
 }
 
 function togHTML() {
-  htmlMode=!htmlMode;
-  var vis  =document.getElementById('rteArea');
-  var raw  =document.getElementById('corpoEmail');
-  var badge=document.getElementById('rteBadge');
-  var btn  =document.getElementById('btnHTML');
-  if (htmlMode) {
-    raw.value=vis.value;
-    vis.style.display='none'; raw.style.display='block';
-    badge.textContent='HTML'; badge.classList.add('html');
-    btn.classList.add('on');
-  } else {
-    vis.value=raw.value;
-    raw.style.display='none'; vis.style.display='block';
-    badge.textContent='Visual'; badge.classList.remove('html');
-    btn.classList.remove('on');
+  if (!htmlMode) { // visual -> HTML: é aqui que as tags aparecem
+    rawTA().value = getCorpo();
+    aplicarModo(true);
+    return;
   }
+  var raw = rawTA().value; // HTML -> visual
+  if (rteExigeHtml(raw)) {
+    toast('Este HTML tem elementos (style, tabelas avançadas…) que o editor visual poderia alterar. Mantido no modo HTML.', 'err');
+    return;
+  }
+  if (rteCarregar(raw) > 0) {
+    ed().innerHTML = '';
+    toast('Este HTML tem elementos não suportados pelo editor visual (scripts, formulários…). Mantido no modo HTML.', 'err');
+    return;
+  }
+  rteState = { orig: raw, editado: false };
+  aplicarModo(false);
+}
+
+/* ── seleção e formatação (document.execCommand) ── */
+function rteRestaurar() {
+  var e = ed(), sel = window.getSelection();
+  e.focus();
+  if (rteRange && e.contains(rteRange.startContainer) && e.contains(rteRange.endContainer)) {
+    sel.removeAllRanges(); sel.addRange(rteRange);
+  } else if (!rteRange || !sel.rangeCount || !e.contains(sel.anchorNode)) {
+    // editor nunca usado (ou seleção fora dele): cursor no fim do texto
+    var r = document.createRange(); r.selectNodeContents(e); r.collapse(false);
+    sel.removeAllRanges(); sel.addRange(r);
+  }
+}
+
+function rteMarcar() { rteState.editado = true; }
+
+// Converte o tamanho "7" do execCommand em px e limpa o editor vazio.
+function rteNormalizar() {
+  var e = ed(), primeiro = null, ultimo = null;
+  var sel0 = window.getSelection();
+  var colapsada = !!(sel0.rangeCount && sel0.isCollapsed);
+  var fs = e.querySelectorAll('font[size="7"], span[style*="xxx-large"]');
+  for (var i = 0; i < fs.length; i++) {
+    var n = fs[i], sp = n;
+    if (n.nodeName === 'FONT') {
+      sp = document.createElement('span');
+      while (n.firstChild) sp.appendChild(n.firstChild);
+      n.parentNode.replaceChild(sp, n);
+    }
+    sp.style.fontSize = rteSizePx + 'px';
+    if (!primeiro) primeiro = sp;
+    ultimo = sp;
+  }
+  if (ultimo) { // a troca de nó desfaz a seleção: recoloca
+    var rg = document.createRange();
+    if (colapsada) { // digitando: cursor no fim do trecho (não seleciona o texto digitado)
+      rg.selectNodeContents(ultimo); rg.collapse(false);
+    } else { // formatando uma seleção: mantém o trecho selecionado
+      rg.setStart(primeiro, 0); rg.setEnd(ultimo, ultimo.childNodes.length);
+    }
+    sel0.removeAllRanges(); sel0.addRange(rg);
+  }
+  var h = e.innerHTML;
+  if (h === '<br>' || h === '<div><br></div>') e.innerHTML = '';
+}
+
+function fmt(cmd, val, css) {
+  if (htmlMode) return;
+  rteRestaurar();
+  try {
+    document.execCommand('styleWithCSS', false, !!css);
+    document.execCommand(cmd, false, val === undefined ? null : val);
+  } catch (err) {}
+  rteNormalizar(); rteMarcar(); rteBarra();
+}
+
+var RTE_FONTES = {
+  'Arial': 'Arial, Helvetica, sans-serif', 'Georgia': 'Georgia, serif',
+  'Verdana': 'Verdana, Geneva, sans-serif', 'Tahoma': 'Tahoma, Geneva, sans-serif',
+  'Trebuchet MS': "'Trebuchet MS', sans-serif", 'Times New Roman': "'Times New Roman', Times, serif",
+  'Courier New': "'Courier New', monospace"
+};
+function applyFont(f) { fmt('fontName', RTE_FONTES[f] || f, true); }
+function applySize(px) { rteSizePx = parseInt(px, 10) || 14; fmt('fontSize', '7', true); }
+function applyColor(prop, color, barId) {
+  document.getElementById(barId).style.background = color;
+  fmt(prop === 'color' ? 'foreColor' : 'hiliteColor', color, true);
+}
+
+function insLink() {
+  if (htmlMode) return;
+  var sel0 = window.getSelection();
+  var temSel = !!(rteRange && !rteRange.collapsed) ||
+    !!(sel0.rangeCount && !sel0.isCollapsed && ed().contains(sel0.anchorNode));
+  var url = prompt('URL do link:', 'https://');
+  if (!url) return;
+  url = url.trim();
+  if (!/^(https?:\/\/|mailto:|tel:|#|<<)/i.test(url)) {
+    if (/^[a-z][a-z0-9+.\-]*:/i.test(url)) { toast('Endereço de link não permitido.', 'err'); return; }
+    url = 'https://' + url;
+  }
+  if (temSel) { fmt('createLink', url, false); return; }
+  fmt('insertHTML', '<a href="' + rteEsc(url) + '">' + rteEsc(url) + '</a>', false);
+  // cursor depois do link, para o texto seguinte não virar parte dele
+  var as = ed().querySelectorAll('a'), a = null;
+  for (var i = as.length - 1; i >= 0; i--) { if (as[i].getAttribute('href') === url) { a = as[i]; break; } }
+  if (a) {
+    var rg = document.createRange(); rg.setStartAfter(a); rg.collapse(true);
+    var sl = window.getSelection(); sl.removeAllRanges(); sl.addRange(rg);
+  }
+}
+
+function limparFormat() { fmt('removeFormat'); fmt('unlink'); }
+
+// Destaque dos botões (negrito etc.) conforme o texto sob o cursor.
+function rteBarra() {
+  var sel = window.getSelection();
+  var ok = !htmlMode && sel.rangeCount && ed().contains(sel.anchorNode);
+  var bs = document.querySelectorAll('.tb [data-cmd]');
+  for (var i = 0; i < bs.length; i++) {
+    var on = false;
+    if (ok) { try { on = document.queryCommandState(bs[i].getAttribute('data-cmd')); } catch (err) {} }
+    bs[i].classList.toggle('act', !!on);
+  }
+}
+
+/* ── eventos do editor ── */
+// Enter = quebra de parágrafo no estilo <br><br>; Shift+Enter = quebra simples <br>.
+function rteKeydown(ev) {
+  if (ev.key !== 'Enter' || ev.isComposing) return;
+  // dentro de lista, citação, <pre> ou tabela o Enter nativo continua valendo
+  var s = window.getSelection(), n = s.rangeCount ? s.anchorNode : null;
+  var el = n && (n.nodeType === 1 ? n : n.parentNode);
+  if (el && el.closest && el.closest('li,blockquote,pre,td,th')) return;
+  ev.preventDefault();
+  document.execCommand('insertLineBreak');
+  if (!ev.shiftKey) document.execCommand('insertLineBreak');
+  rteMarcar();
+}
+
+function rteInput() { rteMarcar(); rteNormalizar(); }
+
+function rtePaste(ev) {
+  ev.preventDefault();
+  var cd = ev.clipboardData || window.clipboardData;
+  if (!cd) return;
+  var html = cd.getData('text/html'), txt = cd.getData('text/plain');
+  if (html) {
+    var r = rteSanitizar(varsParaEditor(html));
+    var box = document.createElement('div');
+    box.appendChild(r.frag);
+    document.execCommand('insertHTML', false, box.innerHTML);
+  } else if (txt) {
+    document.execCommand('insertHTML', false, rteEsc(txt).replace(/\r?\n/g, '<br>'));
+  }
+  rteMarcar();
+}
+
+function rteIniciar() {
+  var e = ed();
+  e.addEventListener('keydown', rteKeydown);
+  e.addEventListener('input', rteInput);
+  e.addEventListener('paste', rtePaste);
+  e.addEventListener('drop', function(ev) { ev.preventDefault(); }); // não deixa HTML entrar sem sanitizar
+  var bs = document.querySelectorAll('.tb button');
+  for (var i = 0; i < bs.length; i++) {
+    bs[i].addEventListener('mousedown', function(ev) { ev.preventDefault(); }); // mantém a seleção
+  }
+  document.addEventListener('selectionchange', function() {
+    var sel = window.getSelection();
+    if (sel.rangeCount && e.contains(sel.anchorNode) && e.contains(sel.focusNode)) {
+      rteRange = sel.getRangeAt(0).cloneRange();
+    }
+    rteBarra();
+  });
 }
 
 function togVP() {
@@ -870,18 +1133,29 @@ function renderPills() {
     if (!col||col==='Enviado') return;
     var p=document.createElement('span');
     p.className='pill'; p.textContent='<<'+col+'>>';
+    p.onmousedown=function(ev){ ev.preventDefault(); }; // não rouba o cursor do editor
     p.onclick=function(){ insVar('<<'+col+'>>'); };
     c.appendChild(p);
   });
 }
 
-function insVar(v) {
-  var ta=activeTA();
+function insVarHtml(v) {
+  var ta=rawTA();
   var s=ta.selectionStart, e=ta.selectionEnd;
   ta.value=ta.value.substring(0,s)+v+ta.value.substring(e);
   ta.selectionStart=ta.selectionEnd=s+v.length;
   ta.focus();
+}
+
+function insVarVisual(v) {
+  rteRestaurar();
+  try { document.execCommand('insertText', false, v); } catch (err) {}
+  rteMarcar();
+}
+
+function insVar(v) {
   document.getElementById('varPicker').style.display='none';
+  if (htmlMode) insVarHtml(v); else insVarVisual(v);
 }
 
 
@@ -1115,8 +1389,8 @@ function acDesenhar() {
   if (s && s.scrollIntoView) s.scrollIntoView({ block: 'nearest' });
 }
 
-function acPosicionar(campo) {
-  var r = campo.getBoundingClientRect();
+function acPosicionar(campo, rect) {
+  var r = rect || campo.getBoundingClientRect();
   acEl.style.width = Math.max(180, Math.min(r.width, window.innerWidth - 16)) + 'px';
   acEl.style.left = Math.max(4, Math.min(r.left, window.innerWidth - 184)) + 'px';
   var h = Math.min(190, acEl.scrollHeight || 190);
@@ -1126,24 +1400,55 @@ function acPosicionar(campo) {
 }
 
 function acAtualizar(campo) {
-  var ctx = acExtrairTermo(campo.value, campo.selectionStart);
+  var texto, pos, no = null, rect = null;
+  if (campo.id === 'rteArea') {
+    // Editor visual: usa o nó de texto sob o cursor (só abre com cursor em texto)
+    var sel = window.getSelection();
+    if (!sel.rangeCount || !sel.isCollapsed || !campo.contains(sel.anchorNode) ||
+        sel.anchorNode.nodeType !== 3) { acFechar(); return; }
+    no = sel.anchorNode; texto = no.data; pos = sel.anchorOffset;
+    var rs = sel.getRangeAt(0).getClientRects();
+    rect = rs.length
+      ? { left: rs[0].left, top: rs[0].top, bottom: rs[0].bottom, width: 260 }
+      : campo.getBoundingClientRect();
+  } else {
+    texto = campo.value; pos = campo.selectionStart;
+  }
+  var ctx = acExtrairTermo(texto, pos);
   if (!ctx) { acFechar(); return; }
   var itens = acFiltrar(acVariaveis(), ctx.termo);
-  var comColchetes = campo.value.substr(ctx.inicio, 2) === '<<';
+  var comColchetes = texto.substr(ctx.inicio, 2) === '<<';
+  // No corpo do e-mail só abre com "<<": palavras comuns não podem sequestrar o Enter/Tab
+  if (campo.id === 'rteArea' && !comColchetes) { acFechar(); return; }
   // Sem "<<" só abre se houver correspondência (evita ruído ao digitar e-mails)
   if (!comColchetes && !itens.length) { acFechar(); return; }
   if (!acAberto() || !acCtx || acCtx.campo !== campo || acCtx.inicio !== ctx.inicio) acSel = 0;
-  acCtx = { campo: campo, inicio: ctx.inicio, termo: ctx.termo };
+  acCtx = { campo: campo, inicio: ctx.inicio, termo: ctx.termo, no: no, pos: pos };
   acItens = itens;
   if (acSel >= acItens.length) acSel = 0;
   acEl.style.display = 'block';
   acDesenhar();
-  acPosicionar(campo);
+  acPosicionar(campo, rect);
 }
 
 function acEscolher(i) {
   if (!acCtx || !acItens[i]) return;
   var campo = acCtx.campo;
+  if (acCtx.no) { // editor visual: insertText preserva o undo e dispara "input"
+    var no = acCtx.no, col = acItens[i], pos = acCtx.pos, ini = acCtx.inicio;
+    acFechar();
+    try {
+      if (!no.isConnected || pos > no.data.length) return; // o nó mudou (ex.: tamanho de fonte)
+      var extra = no.data.substr(pos, 2) === '>>' ? 2 : 0;
+      var rg = document.createRange();
+      campo.focus();
+      rg.setStart(no, ini); rg.setEnd(no, pos + extra);
+      var sl = window.getSelection(); sl.removeAllRanges(); sl.addRange(rg);
+      document.execCommand('insertText', false, '<<' + col + '>>');
+      rteMarcar();
+    } catch (err) {}
+    return;
+  }
   var r = acAplicar(campo.value, campo.selectionStart, acCtx.inicio, acItens[i]);
   campo.value = r.texto;
   campo.selectionStart = campo.selectionEnd = r.pos;
@@ -1158,9 +1463,15 @@ function acIniciar() {
     if (!el) return;
     el.setAttribute('autocomplete', 'off');
     el.addEventListener('input', function() { acAtualizar(el); });
-    el.addEventListener('blur', function() { setTimeout(acFechar, 120); });
+    el.addEventListener('blur', function() {
+      // só fecha se a lista ainda for deste campo (o foco pode ter ido para outro campo com lista nova)
+      setTimeout(function() {
+        if (acCtx && acCtx.campo === el && document.activeElement !== el) acFechar();
+      }, 120);
+    });
   });
   document.addEventListener('keydown', function(ev) {
+    if (ev.isComposing) return;
     if (!acAberto() || !acItens.length) {
       if (acAberto() && ev.key === 'Escape') { acFechar(); ev.preventDefault(); }
       return;
@@ -1176,7 +1487,12 @@ function acIniciar() {
       if (acAberto()) acDesenhar();
     }
   }, true);
-  window.addEventListener('scroll', acFechar, true);
+  window.addEventListener('scroll', function(ev) {
+    if (!acAberto() || (ev && ev.target === acEl)) return;
+    var c = acCtx && acCtx.campo;
+    // no editor, a rolagem ao digitar só reposiciona a lista; nos demais campos fecha
+    if (c && c.id === 'rteArea') acAtualizar(c); else acFechar();
+  }, true);
   window.addEventListener('resize', acFechar);
 }
 
@@ -1279,6 +1595,7 @@ window.addEventListener('resize', aplicarModoPainel);
 document.addEventListener('DOMContentLoaded', aplicarModoPainel);
 
 document.addEventListener('DOMContentLoaded', acIniciar);
+document.addEventListener('DOMContentLoaded', rteIniciar);
 document.addEventListener('keydown', function(ev) {
   if (ev.key === 'Escape' && document.getElementById('pvOverlay').classList.contains('show')) fecharPreview();
 });

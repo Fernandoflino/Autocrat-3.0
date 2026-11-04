@@ -87,9 +87,19 @@ As variáveis funcionam **em qualquer lugar** do documento: corpo, cabeçalho, r
 
 O botão no canto superior direito do painel alterna entre a **barra lateral** (420px) e um **popup grande** (1100×720, com o formulário centralizado e o editor maior). O popup não bloqueia a planilha. O último modo escolhido fica salvo e é usado por **📋 Abrir Painel**. A troca é bloqueada enquanto uma execução está em andamento.
 
+### 📝 Editor do corpo do e-mail
+
+O corpo é um editor visual: você escreve como em um editor de texto e **não precisa digitar tags**. Negrito, itálico, sublinhado, tachado, fonte, tamanho, cores, alinhamento, listas e links ficam na barra de ferramentas.
+
+- **Enter** insere uma linha em branco entre parágrafos (`<br><br>`); **Shift+Enter** quebra só a linha (`<br>`). Dentro de listas, o Enter funciona normalmente.
+- O botão **HTML** mostra e permite editar as tags; **Visual** volta ao editor. A barra de formatação fica desativada no modo HTML.
+- HTML avançado (`<style>`, comentários condicionais do Outlook, tabelas com `class`, atributos ou estilos que o editor não suporta) abre direto no modo HTML, para nada se perder. Se você não editar no modo visual, o HTML salvo permanece exatamente como estava.
+- Por segurança, scripts, formulários e atributos como `onclick` são sempre removidos do editor. Colar do Word mantém só a formatação básica.
+- Variáveis `<<Coluna>>` continuam sendo salvas literalmente e funcionam normalmente, inclusive dentro de links.
+
 ### ✍️ Autocomplete de variáveis
 
-Nos campos Destinatários, CC, CCO, Assunto, Nome do Arquivo, Anexo por Linha e no Corpo do E-mail, comece a digitar `<<` (ou apenas as primeiras letras do nome da coluna) e uma lista suspensa mostra as colunas da primeira linha da aba de dados (mais `<<linha>>`). Use ↑/↓ e **Enter/Tab** (ou clique) para escolher e **Esc** para fechar. É preciso ter a aba de dados selecionada.
+Nos campos Destinatários, CC, CCO, Assunto, Nome do Arquivo e Anexo por Linha, comece a digitar `<<` (ou apenas as primeiras letras do nome da coluna). No corpo do e-mail a lista abre ao digitar `<<`, para não atrapalhar a escrita normal. A lista suspensa mostra as colunas da primeira linha da aba de dados (mais `<<linha>>`). Use ↑/↓ e **Enter/Tab** (ou clique) para escolher e **Esc** para fechar. É preciso ter a aba de dados selecionada.
 
 ### 👁 Preview do e-mail
 
