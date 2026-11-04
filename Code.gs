@@ -292,6 +292,25 @@ function listarAbas() {
 }
 
 /**
+ * Tudo que o painel precisa para abrir, em UMA chamada ao servidor (cada ida e volta
+ * do google.script.run custa de 1 a 2 s): abas, configuração salva, rascunho deixado
+ * pela troca de painel (lido uma vez) e as colunas da aba escolhida.
+ * Cada parte é independente: se uma falhar, as outras continuam valendo.
+ */
+function carregarEstadoInicial() {
+  var estado = { abas: [], config: null, rascunho: null, colunas: [], colunasAba: '' };
+  try { estado.abas = listarAbas(); } catch (e) { Logger.log('listarAbas: ' + e.message); }
+  try { estado.config = carregarConfiguracoes(); } catch (e) { Logger.log('carregarConfiguracoes: ' + e.message); }
+  try { estado.rascunho = consumirRascunhoPainel(); } catch (e) { Logger.log('rascunho: ' + e.message); }
+  var aba = (estado.rascunho && estado.rascunho.nomeAba) || (estado.config && estado.config.nomeAba) || '';
+  if (aba) {
+    estado.colunas = getColunasAba(aba); // já trata o próprio erro e devolve []
+    estado.colunasAba = aba;
+  }
+  return estado;
+}
+
+/**
  * Retorna os cabeçalhos (colunas) de uma aba específica.
  * Usado pelo picker de variáveis no editor de e-mail.
  * @param {string} nomeAba - Nome da aba.

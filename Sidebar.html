@@ -583,6 +583,7 @@ select option { background:var(--surf); }
 <div class="sbar">
   <div class="sdot" id="sdot"></div>
   <span class="stxt" id="stxt">Pronto. Configure os campos e clique em Salvar.</span>
+  <button type="button" id="btnRecarregar" onclick="recarregarPainel()" style="display:none;padding:3px 9px;font-size:11px">&#8635; Recarregar</button>
 </div>
 
 <div id="acList"></div>
@@ -608,9 +609,55 @@ var colsAtivas = [];
 var logTimer   = null;
 
 window.onload = function() {
-  carregarAbas();
-  carregarConfigs();
+  iniciarPainel(1);
 };
+
+/* ── carregamento inicial: 1 chamada ao servidor, com tempo limite e novas tentativas ── */
+var cargaOk = false, cargaTimer = null;
+var CARGA_TIMEOUT_MS = 15000;
+
+function mostrarRecarregar(mostrar) {
+  var b = document.getElementById('btnRecarregar');
+  if (b) b.style.display = mostrar ? 'inline-block' : 'none';
+}
+
+function recarregarPainel() { cargaOk = false; iniciarPainel(1); }
+
+function iniciarPainel(tentativa) {
+  tentativa = tentativa || 1;
+  mostrarRecarregar(false);
+  setSt('ld', tentativa === 1 ? 'Carregando configurações...'
+                              : 'Demorando para responder... tentando de novo (' + tentativa + '/3)');
+  clearTimeout(cargaTimer);
+  cargaTimer = setTimeout(function() {
+    if (cargaOk) return;
+    if (tentativa < 3) { iniciarPainel(tentativa + 1); return; }
+    setSt('err', 'O servidor não respondeu.');
+    mostrarRecarregar(true);
+  }, CARGA_TIMEOUT_MS);
+  google.script.run
+    .withSuccessHandler(function(est) {
+      if (cargaOk) return; // outra tentativa já respondeu
+      cargaOk = true; clearTimeout(cargaTimer);
+      try { aplicarEstado(est); }
+      catch (e) { setSt('err', 'Erro ao montar o painel: ' + e.message); mostrarRecarregar(true); }
+    })
+    .withFailureHandler(function() {
+      if (cargaOk) return;
+      cargaOk = true; clearTimeout(cargaTimer);
+      // função nova indisponível (ex.: Code.gs antigo): usa o caminho antigo, em várias chamadas
+      carregarAbas();
+      carregarConfigs();
+    })
+    .carregarEstadoInicial();
+}
+
+function aplicarEstado(est) {
+  est = est || {};
+  preencherAbas(est.abas || []);
+  aplicarConfig(est.config || null, est.rascunho || null,
+    est.colunasAba ? { aba: est.colunasAba, cols: est.colunas || [] } : null);
+}
 
 function onGerarArquivoChange(checked) {
   ['templateId','pastaId','nomeArquivo'].forEach(function(id) {
@@ -626,20 +673,22 @@ function tog(hdr) {
   hdr.classList.toggle('open', c);
 }
 
+function preencherAbas(abas) {
+  var sel = document.getElementById('nomeAba');
+  var cur = sel.value;
+  sel.innerHTML = '<option value="">— Selecione a aba —</option>';
+  (abas||[]).forEach(function(a) {
+    if (a === 'CONFIG' || a === 'MAPEAMENTO') return;
+    var o = document.createElement('option');
+    o.value = o.textContent = a;
+    if (a === cur) o.selected = true;
+    sel.appendChild(o);
+  });
+}
+
 function carregarAbas() {
   google.script.run
-    .withSuccessHandler(function(abas) {
-      var sel = document.getElementById('nomeAba');
-      var cur = sel.value;
-      sel.innerHTML = '<option value="">— Selecione a aba —</option>';
-      (abas||[]).forEach(function(a) {
-        if (a === 'CONFIG' || a === 'MAPEAMENTO') return;
-        var o = document.createElement('option');
-        o.value = o.textContent = a;
-        if (a === cur) o.selected = true;
-        sel.appendChild(o);
-      });
-    })
+    .withSuccessHandler(preencherAbas)
     .withFailureHandler(function(){})
     .listarAbas();
 }
@@ -666,11 +715,12 @@ function carregarConfigs() {
         .withFailureHandler(function() { aplicar(null); })
         .consumirRascunhoPainel();
     })
-    .withFailureHandler(function(e){ setSt('err','Erro: '+e.message); })
+    .withFailureHandler(function(e){ setSt('err','Erro: '+e.message); mostrarRecarregar(true); })
     .carregarConfiguracoes();
 }
 
-function aplicarConfig(c, rasc) {
+// colunas (opcional): { aba, cols } já vindas do servidor junto com a configuração
+function aplicarConfig(c, rasc, colunas) {
   if (rasc) { // alterações não salvas têm prioridade sobre a configuração salva
     var m = {}, k;
     for (k in (c || {})) m[k] = c[k];
@@ -708,7 +758,8 @@ function aplicarConfig(c, rasc) {
       o.value=o.textContent=c.nomeAba; o.selected=true;
       sel.appendChild(o);
     }
-    onAbaChange(c.nomeAba);
+    if (colunas && colunas.aba === c.nomeAba) { colsAtivas = colunas.cols || []; renderPills(); }
+    else onAbaChange(c.nomeAba); // sem colunas prontas: busca no servidor
   }
   if (rasc) setSt('ok','Alterações não salvas restauradas. Clique em Salvar para gravar.');
   else      setSt('ok','Configurações carregadas.');

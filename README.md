@@ -87,6 +87,8 @@ As variáveis funcionam **em qualquer lugar** do documento: corpo, cabeçalho, r
 
 O botão no canto superior direito do painel alterna entre a **barra lateral** (420px) e um **popup grande** (1100×720, com o formulário centralizado e o editor maior). O popup não bloqueia a planilha. O último modo escolhido fica salvo e é usado por **📋 Abrir Painel**; os itens **📌 Abrir em painel lateral** e **🪟 Abrir em popup grande** do menu abrem direto no modo desejado (use o lateral se o popup abrir em branco). Ao trocar de modo, o que você editou e ainda não salvou é levado para o painel novo (restaurado como rascunho, sem alterar a configuração salva). A troca é bloqueada enquanto uma execução está em andamento.
 
+O painel carrega tudo (abas, configuração, rascunho e colunas) em **uma única chamada** ao servidor. Se o servidor demorar mais de 15 s, o painel tenta de novo sozinho (até 3 vezes) e, se continuar sem resposta, mostra a mensagem "O servidor não respondeu" com o botão **↻ Recarregar** na barra de status.
+
 ### 📝 Editor do corpo do e-mail
 
 O corpo é um editor visual: você escreve como em um editor de texto e **não precisa digitar tags**. Negrito, itálico, sublinhado, tachado, fonte, tamanho, cores, alinhamento, listas e links ficam na barra de ferramentas.
