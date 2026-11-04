@@ -465,30 +465,22 @@ function substituirVariaveis(texto, valores, mapeamento) {
 
   texto = texto.toString();
 
-  // Encontra todas as variáveis no formato <<VARIAVEL>>
-  var regex = /<<([^>]+)>>/g;
-  var match;
-
-  while ((match = regex.exec(texto)) !== null) {
-    var varCompleta = match[0];   // ex: <<NOME>>
-    var varNome = match[1].trim(); // ex: NOME
-
-    var valor = '';
+  // Passagem única sobre as variáveis <<VARIAVEL>>. O valor inserido não é
+  // reescaneado, então uma célula que contenha "<<X>>" não gera loop infinito.
+  return texto.replace(/<<([^>]+)>>/g, function(varCompleta, nomeBruto) {
+    var varNome = nomeBruto.trim(); // ex: NOME
+    var valor;
 
     if (mapeamento && mapeamento[varCompleta]) {
       // Usa mapeamento explícito
-      var colunaMapeada = mapeamento[varCompleta];
-      valor = valores[colunaMapeada] !== undefined ? valores[colunaMapeada] : '';
+      valor = valores[mapeamento[varCompleta]];
     } else {
       // Correspondência direta pelo nome da coluna
-      valor = valores[varNome] !== undefined ? valores[varNome] : '';
+      valor = valores[varNome];
     }
 
-    texto = texto.split(varCompleta).join(valor.toString());
-    regex.lastIndex = 0; // Reset após substituição
-  }
-
-  return texto;
+    return (valor !== undefined && valor !== null) ? valor.toString() : '';
+  });
 }
 
 /**
