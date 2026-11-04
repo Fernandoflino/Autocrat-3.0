@@ -37,6 +37,19 @@ html, body {
 }
 .hdr h1 { font-size: 15px; font-weight: 700; color: #fff; }
 .hdr p  { font-size: 11px; color: rgba(255,255,255,.72); margin-top: 2px; }
+.hdr .btn-modo {
+  position: absolute; top: 12px; right: 14px;
+  padding: 4px 9px; font-size: 11px; font-weight: 600;
+  background: rgba(255,255,255,.18); color: #fff;
+  border: 1px solid rgba(255,255,255,.35); border-radius: 6px;
+}
+.hdr .btn-modo:hover { background: rgba(255,255,255,.3); }
+
+/* Modo popup grande: conteúdo centralizado e editor maior */
+body.popup .cnt { max-width: 860px; margin: 0 auto; padding-left: 18px; padding-right: 18px; }
+body.popup .rte-area, body.popup .rte-raw { min-height: 320px; max-height: 60vh; }
+body.popup .hdr { padding-left: 24px; padding-right: 24px; }
+
 .hdr .ver {
   display: inline-block; font-size: 9px; font-weight: 700; letter-spacing: .5px;
   color: #fff; background: rgba(255,255,255,.22); border-radius: 4px;
@@ -285,6 +298,7 @@ select option { background:var(--surf); }
 
 <!-- Header -->
 <div class="hdr">
+  <button type="button" class="btn-modo" id="btnModo" onclick="trocarModoPainel()">&#129503; Popup grande</button>
   <span class="ver">AUTOCRAT 3.1</span>
   <h1>&#9881;&#65039; Autocrat Custom</h1>
   <p>Geração e envio automático de documentos</p>
@@ -1169,7 +1183,9 @@ function acIniciar() {
 /* ═══════════════════════════════════════════════
    PREVIEW DO LAYOUT DO E-MAIL
    ═══════════════════════════════════════════════ */
-function pvDoc(corpo) {
+function pvDoc(corpo, cru) {
+  // Sem dados: mostra as variáveis literalmente (senão "<<X>>" é lido como tag HTML)
+  if (cru) corpo = String(corpo || '').replace(/<<([^>]+)>>/g, '&lt;&lt;$1&gt;&gt;');
   return '<!doctype html><html><head><meta charset="utf-8"></head>' +
     '<body style="margin:14px;font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#222;background:#fff">' +
     (corpo || '') + '</body></html>';
@@ -1191,7 +1207,7 @@ function pvMostrar(d, aviso) {
   if (aviso) avisos.unshift(aviso);
   w.textContent = avisos.join('  •  ');
   w.style.display = avisos.length ? 'block' : 'none';
-  document.getElementById('pvFrame').srcdoc = pvDoc(d.corpo);
+  document.getElementById('pvFrame').srcdoc = pvDoc(d.corpo, !d.linha);
   document.getElementById('pvTtl').textContent = d.linha
     ? 'Preview — dados da linha ' + d.linha : 'Preview — sem dados (variáveis cruas)';
 }
@@ -1221,6 +1237,46 @@ function fecharPreview() {
   document.getElementById('pvOverlay').classList.remove('show');
   document.getElementById('pvFrame').srcdoc = '';
 }
+
+/* ═══════════════════════════════════════════════
+   MODO DO PAINEL: lateral (canto) ou popup grande
+   ═══════════════════════════════════════════════ */
+var MODO_POPUP_MIN = 700; // o popup abre com ~1100px; a barra lateral com 420px
+
+function modoPopup() { return window.innerWidth >= MODO_POPUP_MIN; }
+
+function aplicarModoPainel() {
+  var popup = modoPopup();
+  document.body.classList.toggle('popup', popup);
+  var b = document.getElementById('btnModo');
+  if (b) {
+    b.innerHTML = popup ? '&#128204; Painel lateral' : '&#129503; Popup grande';
+    b.title = popup ? 'Voltar para a barra lateral no canto' : 'Abrir em uma janela grande';
+  }
+}
+
+function trocarModoPainel() {
+  if (logTimer) {
+    toast('Aguarde a execução terminar (ou pare-a) antes de trocar o modo.', 'err');
+    return;
+  }
+  var destino = modoPopup() ? 'lateral' : 'popup';
+  var b = document.getElementById('btnModo');
+  if (b) b.disabled = true;
+  google.script.run
+    .withSuccessHandler(function() {
+      // fecha este painel; o novo já foi aberto pelo servidor
+      try { google.script.host.close(); } catch (e) {}
+    })
+    .withFailureHandler(function(e) {
+      if (b) b.disabled = false;
+      toast('Não foi possível trocar o modo: ' + (e && e.message || 'erro'), 'err');
+    })
+    .abrirPainelModo(destino);
+}
+
+window.addEventListener('resize', aplicarModoPainel);
+document.addEventListener('DOMContentLoaded', aplicarModoPainel);
 
 document.addEventListener('DOMContentLoaded', acIniciar);
 document.addEventListener('keydown', function(ev) {

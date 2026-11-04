@@ -80,13 +80,37 @@ function criarAbas() {
 // ─────────────────────────────────────────────
 
 /**
- * Abre o painel lateral com a interface de configuração.
+ * Abre o painel no último modo escolhido pelo usuário
+ * ('lateral' por padrão, ou 'popup').
  */
 function abrirPainel() {
-  var html = HtmlService.createHtmlOutputFromFile('Sidebar')
-    .setTitle('⚙️ Autocrat Custom')
-    .setWidth(420);
-  SpreadsheetApp.getUi().showSidebar(html);
+  var modo = 'lateral';
+  try {
+    modo = PropertiesService.getUserProperties().getProperty('MODO_PAINEL') || 'lateral';
+  } catch (e) {}
+  abrirPainelModo(modo);
+}
+
+/**
+ * Abre o painel como barra lateral (420px) ou como popup grande.
+ * O modo escolhido fica salvo para a próxima abertura.
+ * O popup é "modeless": a planilha continua utilizável com ele aberto.
+ * @param {string} modo - 'lateral' ou 'popup'.
+ */
+function abrirPainelModo(modo) {
+  modo = (modo === 'popup') ? 'popup' : 'lateral';
+  try {
+    PropertiesService.getUserProperties().setProperty('MODO_PAINEL', modo);
+  } catch (e) {}
+
+  var html = HtmlService.createHtmlOutputFromFile('Sidebar');
+  if (modo === 'popup') {
+    html.setWidth(1100).setHeight(720);
+    SpreadsheetApp.getUi().showModelessDialog(html, '⚙️ Autocrat Custom');
+  } else {
+    html.setTitle('⚙️ Autocrat Custom').setWidth(420);
+    SpreadsheetApp.getUi().showSidebar(html);
+  }
 }
 
 

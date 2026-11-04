@@ -83,6 +83,10 @@ As variáveis funcionam **em qualquer lugar** do documento: corpo, cabeçalho, r
 
 ---
 
+### 🪟 Painel lateral ou popup grande
+
+O botão no canto superior direito do painel alterna entre a **barra lateral** (420px) e um **popup grande** (1100×720, com o formulário centralizado e o editor maior). O popup não bloqueia a planilha. O último modo escolhido fica salvo e é usado por **📋 Abrir Painel**. A troca é bloqueada enquanto uma execução está em andamento.
+
 ### ✍️ Autocomplete de variáveis
 
 Nos campos Destinatários, CC, CCO, Assunto, Nome do Arquivo, Anexo por Linha e no Corpo do E-mail, comece a digitar `<<` (ou apenas as primeiras letras do nome da coluna) e uma lista suspensa mostra as colunas da primeira linha da aba de dados (mais `<<linha>>`). Use ↑/↓ e **Enter/Tab** (ou clique) para escolher e **Esc** para fechar. É preciso ter a aba de dados selecionada.
