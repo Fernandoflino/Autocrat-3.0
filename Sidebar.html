@@ -659,43 +659,59 @@ function carregarConfigs() {
   setSt('ld','Carregando configurações...');
   google.script.run
     .withSuccessHandler(function(c) {
-      if (!c) { setSt('','Configure e clique em Salvar.'); return; }
-      sf('templateId',    c.templateId);
-      sf('nomeArquivo',   c.nomeArquivo);
-      sf('pastaId',       c.pastaId);
-      sf('nomeRemetente', c.nomeRemetente);
-      sf('destinatarios', c.destinatarios);
-      sf('cc',            c.cc);
-      sf('bcc',           c.bcc);
-      sf('assunto',       c.assunto);
-      sf('anexoFixo1',    c.anexoFixo1);
-      sf('anexoFixo2',    c.anexoFixo2);
-      sf('anexoFixo3',    c.anexoFixo3);
-      sf('anexoPorLinha', c.anexoPorLinha);
-      sf('limite',        c.limite||'100');
-      setCorpo(c.corpoEmail||'');
-
-      var chkGerarArquivo = document.getElementById('gerarArquivo');
-      chkGerarArquivo.checked = c.gerarArquivo !== false;
-      onGerarArquivoChange(chkGerarArquivo.checked);
-
-      if (c.nomeAba) {
-        var sel = document.getElementById('nomeAba');
-        var found = false;
-        for (var i=0;i<sel.options.length;i++) {
-          if (sel.options[i].value===c.nomeAba){ sel.options[i].selected=true; found=true; break; }
-        }
-        if (!found) {
-          var o=document.createElement('option');
-          o.value=o.textContent=c.nomeAba; o.selected=true;
-          sel.appendChild(o);
-        }
-        onAbaChange(c.nomeAba);
-      }
-      setSt('ok','Configurações carregadas.');
+      // rascunho deixado pela troca lateral/popup (alterações ainda não salvas)
+      var aplicar = function(rasc) { aplicarConfig(c, rasc); };
+      google.script.run
+        .withSuccessHandler(aplicar)
+        .withFailureHandler(function() { aplicar(null); })
+        .consumirRascunhoPainel();
     })
     .withFailureHandler(function(e){ setSt('err','Erro: '+e.message); })
     .carregarConfiguracoes();
+}
+
+function aplicarConfig(c, rasc) {
+  if (rasc) { // alterações não salvas têm prioridade sobre a configuração salva
+    var m = {}, k;
+    for (k in (c || {})) m[k] = c[k];
+    for (k in rasc) m[k] = rasc[k];
+    c = m;
+  }
+  if (!c) { setSt('','Configure e clique em Salvar.'); return; }
+  sf('templateId',    c.templateId);
+  sf('nomeArquivo',   c.nomeArquivo);
+  sf('pastaId',       c.pastaId);
+  sf('nomeRemetente', c.nomeRemetente);
+  sf('destinatarios', c.destinatarios);
+  sf('cc',            c.cc);
+  sf('bcc',           c.bcc);
+  sf('assunto',       c.assunto);
+  sf('anexoFixo1',    c.anexoFixo1);
+  sf('anexoFixo2',    c.anexoFixo2);
+  sf('anexoFixo3',    c.anexoFixo3);
+  sf('anexoPorLinha', c.anexoPorLinha);
+  sf('limite',        c.limite||'100');
+  setCorpo(c.corpoEmail||'');
+
+  var chkGerarArquivo = document.getElementById('gerarArquivo');
+  chkGerarArquivo.checked = c.gerarArquivo !== false;
+  onGerarArquivoChange(chkGerarArquivo.checked);
+
+  if (c.nomeAba) {
+    var sel = document.getElementById('nomeAba');
+    var found = false;
+    for (var i=0;i<sel.options.length;i++) {
+      if (sel.options[i].value===c.nomeAba){ sel.options[i].selected=true; found=true; break; }
+    }
+    if (!found) {
+      var o=document.createElement('option');
+      o.value=o.textContent=c.nomeAba; o.selected=true;
+      sel.appendChild(o);
+    }
+    onAbaChange(c.nomeAba);
+  }
+  if (rasc) setSt('ok','Alterações não salvas restauradas. Clique em Salvar para gravar.');
+  else      setSt('ok','Configurações carregadas.');
 }
 
 function salvar() {
@@ -1504,13 +1520,15 @@ function acIniciar() {
       if (acAberto()) acDesenhar();
     }
   }, true);
-  window.addEventListener('scroll', function(ev) {
+  // Rolagem (inclusive a do próprio campo ao mostrar o cursor em texto longo) e resize
+  // só reposicionam a lista; fechar aqui a escondia logo depois de abrir.
+  function acReposicionar(ev) {
     if (!acAberto() || (ev && ev.target === acEl)) return;
     var c = acCtx && acCtx.campo;
-    // no editor, a rolagem ao digitar só reposiciona a lista; nos demais campos fecha
-    if (c && c.id === 'rteArea') acAtualizar(c); else acFechar();
-  }, true);
-  window.addEventListener('resize', acFechar);
+    if (c) acAtualizar(c); else acFechar();
+  }
+  window.addEventListener('scroll', acReposicionar, true);
+  window.addEventListener('resize', acReposicionar);
 }
 
 /* ═══════════════════════════════════════════════
@@ -1659,16 +1677,30 @@ function trocarModoPainel() {
   var destino = modoPopup() ? 'lateral' : 'popup';
   var b = document.getElementById('btnModo');
   if (b) b.disabled = true;
+  var abrir = function() {
+    google.script.run
+      .withSuccessHandler(function() {
+        // O novo painel já foi aberto pelo servidor. Fecha este só depois de um tempo,
+        // para o novo terminar de carregar (fechar na hora pode deixá-lo em branco).
+        setTimeout(function() {
+          try { google.script.host.close(); } catch (e) {}
+        }, 1500);
+      })
+      .withFailureHandler(function(e) {
+        if (b) b.disabled = false;
+        google.script.run.consumirRascunhoPainel(); // descarta o rascunho: este painel continua aberto
+        toast('Não foi possível trocar o modo: ' + (e && e.message || 'erro'), 'err');
+      })
+      .abrirPainelModo(destino);
+  };
+  // 1) guarda o que está no formulário (inclusive o que não foi salvo); 2) abre o outro painel
   google.script.run
-    .withSuccessHandler(function() {
-      // fecha este painel; o novo já foi aberto pelo servidor
-      try { google.script.host.close(); } catch (e) {}
+    .withSuccessHandler(abrir)
+    .withFailureHandler(function() {
+      toast('Não foi possível guardar as alterações não salvas; salve antes de trocar de modo.', 'err');
+      abrir();
     })
-    .withFailureHandler(function(e) {
-      if (b) b.disabled = false;
-      toast('Não foi possível trocar o modo: ' + (e && e.message || 'erro'), 'err');
-    })
-    .abrirPainelModo(destino);
+    .guardarRascunhoPainel(coletarForm());
 }
 
 window.addEventListener('resize', aplicarModoPainel);

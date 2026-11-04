@@ -85,7 +85,7 @@ As variáveis funcionam **em qualquer lugar** do documento: corpo, cabeçalho, r
 
 ### 🪟 Painel lateral ou popup grande
 
-O botão no canto superior direito do painel alterna entre a **barra lateral** (420px) e um **popup grande** (1100×720, com o formulário centralizado e o editor maior). O popup não bloqueia a planilha. O último modo escolhido fica salvo e é usado por **📋 Abrir Painel**. A troca é bloqueada enquanto uma execução está em andamento.
+O botão no canto superior direito do painel alterna entre a **barra lateral** (420px) e um **popup grande** (1100×720, com o formulário centralizado e o editor maior). O popup não bloqueia a planilha. O último modo escolhido fica salvo e é usado por **📋 Abrir Painel**; os itens **📌 Abrir em painel lateral** e **🪟 Abrir em popup grande** do menu abrem direto no modo desejado (use o lateral se o popup abrir em branco). Ao trocar de modo, o que você editou e ainda não salvou é levado para o painel novo (restaurado como rascunho, sem alterar a configuração salva). A troca é bloqueada enquanto uma execução está em andamento.
 
 ### 📝 Editor do corpo do e-mail
 

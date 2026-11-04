@@ -15,6 +15,8 @@ function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu('⚙️ Autocrat Custom')
     .addItem('📋 Abrir Painel', 'abrirPainel')
+    .addItem('📌 Abrir em painel lateral', 'abrirPainelLateral')
+    .addItem('🪟 Abrir em popup grande', 'abrirPainelPopup')
     .addSeparator()
     .addItem('▶️ Executar Processamento', 'executarProcessamento')
     .addItem('🧪 Testar (1 linha)', 'testarUmaLinha')
@@ -89,6 +91,65 @@ function abrirPainel() {
     modo = PropertiesService.getUserProperties().getProperty('MODO_PAINEL') || 'lateral';
   } catch (e) {}
   abrirPainelModo(modo);
+}
+
+/** Abre o painel lateral (e passa a ser o modo padrão). Útil se o popup abrir em branco. */
+function abrirPainelLateral() { abrirPainelModo('lateral'); }
+
+/** Abre o popup grande (e passa a ser o modo padrão). */
+function abrirPainelPopup() { abrirPainelModo('popup'); }
+
+// Rascunho do formulário: guardado ao trocar entre painel lateral e popup, para o painel
+// novo (que recarrega a configuração salva) não perder o que ainda não foi salvo.
+// Fica no cache do usuário por 10 min e é lido uma única vez.
+var RASCUNHO_TTL_SEG = 600;
+var RASCUNHO_PARTE   = 30000; // caracteres por chave (limite do cache: 100 KB por valor)
+
+function rascunhoPrefixo_() {
+  return 'AUTOC_RASC_' + SpreadsheetApp.getActiveSpreadsheet().getId() + '_';
+}
+
+function limparRascunhoPainel_(cache) {
+  var pre = rascunhoPrefixo_();
+  var n = parseInt(cache.get(pre + 'N') || '0', 10);
+  var chaves = [pre + 'N'];
+  for (var i = 0; i < n; i++) chaves.push(pre + i);
+  cache.removeAll(chaves);
+}
+
+/**
+ * Guarda o estado atual do formulário (mesmo formato de coletarForm do painel).
+ * @param {Object} cfg - Campos do formulário.
+ */
+function guardarRascunhoPainel(cfg) {
+  var cache = CacheService.getUserCache();
+  limparRascunhoPainel_(cache);
+  var pre  = rascunhoPrefixo_();
+  var json = JSON.stringify(cfg || {});
+  var n    = Math.max(1, Math.ceil(json.length / RASCUNHO_PARTE));
+  var itens = {};
+  for (var i = 0; i < n; i++) itens[pre + i] = json.substring(i * RASCUNHO_PARTE, (i + 1) * RASCUNHO_PARTE);
+  itens[pre + 'N'] = String(n);
+  cache.putAll(itens, RASCUNHO_TTL_SEG);
+  return true;
+}
+
+/**
+ * Devolve o rascunho guardado (ou null) e o apaga, para ser usado uma só vez.
+ */
+function consumirRascunhoPainel() {
+  var cache = CacheService.getUserCache();
+  var pre = rascunhoPrefixo_();
+  var n = parseInt(cache.get(pre + 'N') || '0', 10);
+  if (!n) return null;
+  var json = '';
+  for (var i = 0; i < n; i++) {
+    var parte = cache.get(pre + i);
+    if (parte === null) { limparRascunhoPainel_(cache); return null; } // expirou pela metade
+    json += parte;
+  }
+  limparRascunhoPainel_(cache);
+  try { return JSON.parse(json); } catch (e) { return null; }
 }
 
 /**
