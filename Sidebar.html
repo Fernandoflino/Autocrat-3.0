@@ -251,6 +251,22 @@ select option { background:var(--surf); }
 .pv-x { padding:4px 9px; font-size:12px; background:var(--surf2); color:var(--txt2); border:1px solid var(--bord); }
 .pv-meta { padding:8px 12px; font-size:11px; color:var(--txt2); line-height:1.6; border-bottom:1px solid var(--bord); word-break:break-word; }
 .pv-meta b { color:var(--txt); }
+.pv-anex { padding:8px 12px; border-bottom:1px solid var(--bord); display:none; }
+.pv-anex-ttl { font-size:11px; font-weight:700; color:var(--txt2); margin-bottom:6px; }
+.pv-chips { display:flex; flex-wrap:wrap; gap:7px; }
+.pv-chip {
+  display:flex; align-items:center; gap:8px; min-width:0; max-width:100%;
+  background:var(--surf2); border:1px solid var(--bord); border-radius:8px; padding:6px 10px 6px 7px;
+}
+.pv-chip.err { border-color:var(--err); }
+.pv-ext {
+  flex-shrink:0; min-width:34px; text-align:center; border-radius:5px; padding:4px 0;
+  font-size:9px; font-weight:800; letter-spacing:.3px; color:#fff; text-transform:uppercase;
+}
+.pv-chip-t { min-width:0; }
+.pv-chip-n { font-size:12px; color:var(--txt); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:320px; }
+.pv-chip-s { font-size:10px; color:var(--txt2); }
+.pv-chip.err .pv-chip-s { color:var(--err); }
 .pv-warn { margin:8px 12px 0; padding:6px 9px; border:1px solid var(--warn); border-radius:6px; color:var(--warn); font-size:11px; line-height:1.5; display:none; }
 .pv-frame { flex:1; margin:10px 12px 12px; border:0; border-radius:6px; background:#fff; min-height:340px; width:calc(100% - 24px); }
 
@@ -578,6 +594,7 @@ select option { background:var(--surf); }
       <button type="button" class="pv-x" onclick="fecharPreview()">Fechar &#10005;</button>
     </div>
     <div class="pv-meta" id="pvMeta"></div>
+    <div class="pv-anex" id="pvAnex"></div>
     <div class="pv-warn" id="pvWarn"></div>
     <iframe class="pv-frame" id="pvFrame" sandbox=""></iframe>
   </div>
@@ -1507,6 +1524,62 @@ function pvDoc(corpo, cru) {
     (corpo || '') + '</body></html>';
 }
 
+function pvFmtTam(b) {
+  if (b == null) return '';
+  if (b < 1024) return b + ' B';
+  if (b < 1048576) return Math.round(b / 1024) + ' KB';
+  return (b / 1048576).toFixed(1).replace('.', ',') + ' MB';
+}
+
+var PV_EXT_COR = {
+  pdf: '#e5484d', xlsx: '#2f9e5b', xls: '#2f9e5b', csv: '#2f9e5b',
+  docx: '#3b6fe0', doc: '#3b6fe0', pptx: '#e8833a', ppt: '#e8833a',
+  html: '#8a63d2', htm: '#8a63d2', png: '#2aa5b8', jpg: '#2aa5b8', jpeg: '#2aa5b8', gif: '#2aa5b8',
+  zip: '#6b7280', txt: '#6b7280'
+};
+
+// Mostra os anexos como chips (nome, tipo e tamanho), sem abrir os arquivos.
+// Devolve o total de bytes conhecidos e se há algum tamanho desconhecido.
+function pvAnexos(lista) {
+  var el = document.getElementById('pvAnex');
+  el.innerHTML = '';
+  var total = 0, desconhecido = false;
+  if (!lista || !lista.length) { el.style.display = 'none'; return { total: 0, desconhecido: false }; }
+  var ttl = document.createElement('div');
+  ttl.className = 'pv-anex-ttl';
+  var chips = document.createElement('div');
+  chips.className = 'pv-chips';
+  lista.forEach(function(a) {
+    var chip = document.createElement('div');
+    chip.className = 'pv-chip' + (a.ok ? '' : ' err');
+    var m = /\.([A-Za-z0-9]{1,5})$/.exec(a.nome || '');
+    var ext = m ? m[1].toLowerCase() : 'arq';
+    var b = document.createElement('span');
+    b.className = 'pv-ext';
+    b.textContent = ext;
+    b.style.background = a.ok ? (PV_EXT_COR[ext] || '#6b7280') : '#ff5c7a';
+    var t = document.createElement('div');
+    t.className = 'pv-chip-t';
+    var n = document.createElement('div');
+    n.className = 'pv-chip-n';
+    n.textContent = a.nome || '';
+    n.title = a.nome || '';
+    var s = document.createElement('div');
+    s.className = 'pv-chip-s';
+    if (!a.ok) s.textContent = a.erro || 'Não foi possível ler';
+    else if (a.tamanho != null) { s.textContent = pvFmtTam(a.tamanho); total += a.tamanho; }
+    else { s.textContent = a.nota || 'tamanho definido no envio'; desconhecido = true; }
+    t.appendChild(n); t.appendChild(s);
+    chip.appendChild(b); chip.appendChild(t);
+    chips.appendChild(chip);
+  });
+  ttl.textContent = '📎 ' + lista.length + (lista.length === 1 ? ' anexo' : ' anexos') +
+    (total ? ' • ' + pvFmtTam(total) + (desconhecido ? ' + arquivos gerados/convertidos no envio' : '') : '');
+  el.appendChild(ttl); el.appendChild(chips);
+  el.style.display = 'block';
+  return { total: total, desconhecido: desconhecido };
+}
+
 function pvMostrar(d, aviso) {
   var meta = document.getElementById('pvMeta');
   meta.innerHTML = '';
@@ -1518,8 +1591,10 @@ function pvMostrar(d, aviso) {
     meta.appendChild(l);
   });
   meta.style.display = meta.childNodes.length ? 'block' : 'none';
+  var tamAnexos = pvAnexos(d.anexos);
   var w = document.getElementById('pvWarn');
   var avisos = (d.avisos || []).slice();
+  if (tamAnexos.total > 25 * 1048576) avisos.push('Anexos somam mais de 25 MB: o Gmail pode recusar o envio.');
   if (aviso) avisos.unshift(aviso);
   w.textContent = avisos.join('  •  ');
   w.style.display = avisos.length ? 'block' : 'none';
@@ -1546,7 +1621,12 @@ function abrirPreview() {
     .withFailureHandler(function(e) {
       pvMostrar(dados, 'Falha ao gerar preview: ' + (e && e.message || 'erro desconhecido'));
     })
-    .gerarPreviewEmail(aba, corpo, dados.assunto, dados.para, dados.cc, dados.bcc);
+    .gerarPreviewEmail(aba, corpo, dados.assunto, dados.para, dados.cc, dados.bcc, {
+      gerarArquivo: document.getElementById('gerarArquivo').checked,
+      nomeArquivo:  gf('nomeArquivo'),
+      fixos:        [gf('anexoFixo1'), gf('anexoFixo2'), gf('anexoFixo3')],
+      porLinha:     gf('anexoPorLinha')
+    });
 }
 
 function fecharPreview() {

@@ -257,18 +257,19 @@ function getColunasAba(nomeAba) {
  * Usa as mesmas regras do envio real (MAPEAMENTO, <<linha>>, getValues).
  * @returns {Object} { corpo, assunto, para, cc, bcc, linha, avisos }
  */
-function gerarPreviewEmail(nomeAba, corpo, assunto, destinatarios, cc, bcc) {
+function gerarPreviewEmail(nomeAba, corpo, assunto, destinatarios, cc, bcc, anexosCfg) {
   var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(nomeAba);
   if (!sheet) throw new Error('Aba "' + nomeAba + '" não encontrada.');
 
   var res = {
     corpo: corpo || '', assunto: assunto || '', para: destinatarios || '',
-    cc: cc || '', bcc: bcc || '', linha: 0, avisos: []
+    cc: cc || '', bcc: bcc || '', linha: 0, avisos: [], anexos: []
   };
 
   var ultimaCol = sheet.getLastColumn();
   if (sheet.getLastRow() < 2 || ultimaCol < 1) {
     res.avisos.push('A aba não tem dados na linha 2: variáveis sem substituição.');
+    res.anexos = listarAnexosPreview(anexosCfg, { linha: 2 }, null, res.avisos);
     return res;
   }
 
@@ -279,7 +280,10 @@ function gerarPreviewEmail(nomeAba, corpo, assunto, destinatarios, cc, bcc) {
   var mapeamento = carregarMapeamento();
 
   // Avisos: variáveis inexistentes ou vazias na linha 2
-  var textos = [res.corpo, res.assunto, res.para, res.cc, res.bcc].join('\n');
+  var cfgAnexos = anexosCfg || {};
+  var textos = [res.corpo, res.assunto, res.para, res.cc, res.bcc,
+    cfgAnexos.gerarArquivo === false ? '' : (cfgAnexos.nomeArquivo || ''),
+    cfgAnexos.porLinha || ''].join('\n');
   var regex = /<<([^>]+)>>/g, m, vistos = {};
   while ((m = regex.exec(textos)) !== null) {
     var completa = m[0], nome = m[1].trim();
@@ -298,8 +302,77 @@ function gerarPreviewEmail(nomeAba, corpo, assunto, destinatarios, cc, bcc) {
   res.para    = substituirVariaveis(res.para,    valores, mapeamento);
   res.cc      = substituirVariaveis(res.cc,      valores, mapeamento);
   res.bcc     = substituirVariaveis(res.bcc,     valores, mapeamento);
+  // Mesmo tratamento do envio real: remove vazios e vírgulas sobrando
+  ['para', 'cc', 'bcc'].forEach(function(k) {
+    res[k] = normalizarEmails(res[k]).split(',').join(', ');
+  });
   res.linha   = 2;
+  res.anexos  = listarAnexosPreview(anexosCfg, valores, mapeamento, res.avisos);
   return res;
+}
+
+// Extensões de exportação dos arquivos nativos do Google.
+// Manter em sincronia com o exportMap de obterBlobOriginal().
+var EXT_EXPORTACAO_GOOGLE = {
+  'application/vnd.google-apps.spreadsheet':  '.xlsx',
+  'application/vnd.google-apps.document':     '.docx',
+  'application/vnd.google-apps.presentation': '.pptx'
+};
+
+/**
+ * Descreve um anexo do Drive (nome, tamanho) para o preview, sem baixar o arquivo.
+ * O nome segue a mesma regra do envio real (obterBlobOriginal).
+ */
+function descreverAnexoDrive(link, origem) {
+  var r = { origem: origem, nome: '', tamanho: null, ok: false, erro: '', nota: '' };
+  try {
+    var arquivo = DriveApp.getFileById(extrairIdDrive(link));
+    var nome = arquivo.getName();
+    var ext  = EXT_EXPORTACAO_GOOGLE[arquivo.getMimeType()];
+    if (ext) {
+      r.nome = nome.endsWith(ext) ? nome : nome + ext;
+      r.nota = 'convertido no envio';
+    } else {
+      r.nome = nome;
+      r.tamanho = arquivo.getSize();
+    }
+    r.ok = true;
+  } catch (e) {
+    r.nome = String(link).substring(0, 60);
+    r.erro = 'Arquivo não encontrado ou sem acesso';
+  }
+  return r;
+}
+
+/**
+ * Lista os anexos que o envio real incluiria, na mesma ordem:
+ * PDF gerado (se habilitado), anexos fixos e anexos por linha.
+ * @param {Object} cfg - { gerarArquivo, nomeArquivo, fixos: [], porLinha }
+ */
+function listarAnexosPreview(cfg, valores, mapeamento, avisos) {
+  cfg = cfg || {};
+  var lista = [];
+  try {
+    if (cfg.gerarArquivo !== false) {
+      var nome = substituirVariaveis(cfg.nomeArquivo || 'Documento_<<linha>>', valores, mapeamento)
+        .replace(/[\/\\:*?"<>|]/g, '_').trim();
+      if (!nome) nome = 'Documento_linha_2';
+      lista.push({ origem: 'pdf', nome: nome + '.pdf', tamanho: null, ok: true, erro: '',
+                   nota: 'gerado no envio' });
+    }
+    (cfg.fixos || []).forEach(function(l) {
+      l = (l || '').toString().trim();
+      if (l) lista.push(descreverAnexoDrive(l, 'fixo'));
+    });
+    var porLinha = substituirVariaveis(cfg.porLinha || '', valores, mapeamento).toString();
+    porLinha.split(',').forEach(function(l) {
+      l = l.trim();
+      if (l) lista.push(descreverAnexoDrive(l, 'linha'));
+    });
+  } catch (e) {
+    if (avisos) avisos.push('Não foi possível listar os anexos: ' + e.message);
+  }
+  return lista;
 }
 
 

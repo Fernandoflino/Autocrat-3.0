@@ -105,6 +105,8 @@ Nos campos Destinatários, CC, CCO, Assunto, Nome do Arquivo e Anexo por Linha, 
 
 No editor do corpo, o botão **Preview** mostra o e-mail renderizado, com Para/CC/CCO/Assunto, usando os dados da **linha 2** da planilha (a primeira linha de dados). Variáveis inexistentes ou vazias são listadas em um aviso. O preview não altera a planilha.
 
+Os **anexos** aparecem como no e-mail real, em chips com tipo, nome e tamanho (sem abrir os arquivos), na mesma ordem do envio: o PDF gerado (nome já com as variáveis substituídas), os anexos fixos e os anexos por linha. Arquivos nativos do Google aparecem já com a extensão em que serão enviados (`.xlsx`, `.docx`, `.pptx`), um link que não abre aparece em vermelho, e há um aviso se a soma passar de 25 MB. Destinatários, CC e CCO são mostrados já limpos (sem vírgulas sobrando), como serão enviados.
+
 ---
 
 ## 🗺️ Aba MAPEAMENTO (Opcional)
