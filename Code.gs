@@ -246,6 +246,7 @@ function salvarConfiguracoes(config) {
       'BCC': config.bcc,
       'ASSUNTO': config.assunto,
       'CORPO_EMAIL': config.corpoEmail,
+      'ASSINATURA_EMAIL': config.assinaturaEmail || '',
       'ANEXO_FIXO_1': config.anexoFixo1 || '',
       'ANEXO_FIXO_2': config.anexoFixo2 || '',
       'ANEXO_FIXO_3': config.anexoFixo3 || '',
@@ -306,6 +307,7 @@ function carregarConfiguracoes() {
         case 'BCC':            config.bcc = valor; break;
         case 'ASSUNTO':        config.assunto = valor; break;
         case 'CORPO_EMAIL':    config.corpoEmail = valor; break;
+        case 'ASSINATURA_EMAIL': config.assinaturaEmail = valor; break;
         case 'ANEXO_FIXO_1':   config.anexoFixo1 = valor; break;
         case 'ANEXO_FIXO_2':   config.anexoFixo2 = valor; break;
         case 'ANEXO_FIXO_3':   config.anexoFixo3 = valor; break;
@@ -1020,7 +1022,8 @@ function processarLinhas(apenasUma) {
     var ccPadrao  = config.cc  || '';
     var bccPadrao = config.bcc || '';
     var assuntoPadrao = config.assunto;
-    var corpoPadrao = config.corpoEmail || '';
+    var corpoPadrao = (config.corpoEmail || '') +
+      (config.assinaturaEmail ? '<br><br>' + config.assinaturaEmail : '');
 
     var anexosFixosLinks = [
       config.anexoFixo1 || '',

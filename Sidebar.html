@@ -540,6 +540,13 @@ select option { background:var(--surf); }
           </div>
         </div>
       </div>
+
+      <div class="f">
+        <label>Assinatura <span class="hin">(HTML bruto — adicionada ao final do e-mail, aceita variáveis)</span></label>
+        <textarea id="assinaturaEmail" rows="6" spellcheck="false"
+          style="font-family:Consolas,monospace;font-size:11px"
+          placeholder="Cole aqui o HTML da assinatura (tabelas, estilos, imagens...)"></textarea>
+      </div>
     </div>
   </div>
 
@@ -910,6 +917,7 @@ function aplicarConfig(c, rasc, colunas) {
   sf('anexoPorLinha', c.anexoPorLinha);
   sf('limite',        c.limite||'100');
   setCorpo(c.corpoEmail||'');
+  sf('assinaturaEmail', c.assinaturaEmail);
 
   var chkGerarArquivo = document.getElementById('gerarArquivo');
   chkGerarArquivo.checked = c.gerarArquivo !== false;
@@ -1002,7 +1010,8 @@ function coletarForm() {
     bcc:           gf('bcc'),
     assunto:       gf('assunto'),
     corpoEmail:    getCorpo(),
-    anexoFixo1:    gf('anexoFixo1'),
+    assinaturaEmail: document.getElementById('assinaturaEmail').value.trim(),
+    anexoFixo1:   gf('anexoFixo1'),
     anexoFixo2:    gf('anexoFixo2'),
     anexoFixo3:    gf('anexoFixo3'),
     anexoPorLinha: gf('anexoPorLinha'),
@@ -1212,7 +1221,7 @@ function togHTML() {
   }
   var raw = rawTA().value; // HTML -> visual
   if (rteExigeHtml(raw)) {
-    toast('Este HTML tem elementos (style, tabelas avançadas…) que o editor visual poderia alterar. Mantido no modo HTML.', 'err');
+    toast('Este HTML tem elementos (style, tabelas avançadas…) que o editor visual poderia alterar. Mantido no modo HTML. Para assinaturas, use o campo "Assinatura" abaixo do editor.', 'err');
     return;
   }
   if (rteCarregar(raw) > 0) {
@@ -1933,6 +1942,8 @@ function pvMostrar(d, aviso) {
 
 function abrirPreview() {
   var corpo = getCorpo();
+  var assin = document.getElementById('assinaturaEmail').value.trim();
+  if (assin) corpo += '<br><br>' + assin;
   var dados = { corpo: corpo, assunto: gf('assunto'), para: gf('destinatarios'), cc: gf('cc'), bcc: gf('bcc') };
   document.getElementById('pvOverlay').classList.add('show');
   var aba = gf('nomeAba');
